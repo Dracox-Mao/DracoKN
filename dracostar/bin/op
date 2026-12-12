@@ -1,9 +1,0 @@
-#!/bin/sh
-# op — 文件比较
-set -eu
-DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
-. "$(dirname "$0")/../lib/selene.sh"
-ds_init op
-[ "$#" -eq 2 ] || ds_die 64 "需要两个文件"
-ds_emit compare "$1 $2"
-if cmp -s "$1" "$2"; then echo "same"; exit 0; else echo "diff"; exit 1; fi

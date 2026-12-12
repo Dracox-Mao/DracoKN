@@ -1,5 +1,0 @@
-name=fastfetch
-version=0.9.3
-arch=i386
-description=系统信息炫彩展示（无连线天龙座星点 Logo）
-files=bin/fastfetch

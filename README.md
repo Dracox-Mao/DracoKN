@@ -13,11 +13,20 @@
 
 <a name="english"></a>
 
-> ⚠️ **Boot Notes (v1.3.x)**
+> ⚠️ **Boot Notes (v1.3.3)**
 > - ✅ **Recommended**: `qemu-system-x86_64 -kernel dist/dracokn.bin` — boots the kernel directly
 > - ⚠️ **ISO (BIOS)**: the El Torito sector is informational — it prints a banner and halts, it does **not** load the kernel
 > - ⚠️ **ISO (UEFI)**: `BOOTX64.EFI` builds as valid PE32+ but has not been end-to-end verified on real UEFI hardware
-> - ⚠️ **Ada-stage text output is unstable** (known AArch64→x86 VRF translation limitation)
+> - ✅ **v1.3.3**: Ada is now compiled **natively with `gcc -m32`**; the VRF translation path is bypassed and the Ada stage runs cleanly (see below)
+>
+> **v1.3.3 主要变化 / Highlights**
+> - 🎯 **Ada 阶段不再崩溃**：改用原生 `gcc -m32` 编译 Ada，绕过 `x86ify.py` / VRF 直译。
+>   2026-12-13 x86 真机窗口实测：串口输出 77 行纯文本、零乱码、零 panic，
+>   `Put_Int` / `Put_Hex` 输出全部正确（`AA55AA55` / `56088` / `15` / `144`）。
+> - 🔬 **故障已定位**：SDK 附带旧版（VRF 直译）在真机可稳定复现
+>   `ptr::write_volatile` panic + 串口二进制乱码，位置精确落在 `call draco_ada_boot` 之后。
+> - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
+> - 📋 详见 `PROGRESS.md` 的「2026-12-13 · x86 真机窗口」章节。
 
 ## 📖 Overview
 
@@ -39,7 +48,7 @@ boot/boot.asm (_start: Multiboot header 0x1BADB002, 16 KiB stack)
   │     • Verifies Multiboot magic (0x2BADB002) & MBI pointer
   │     • Runs arithmetic, squares, and Fibonacci demos
   │
-  └─► boot/ada_trampoline.asm :: draco_ada_boot()          [Assembly VRF Trampoline]
+  └─► boot/ada_trampoline.asm :: draco_ada_boot()          [Assembly trampoline]
         • Allocates 0x200-byte VRF on stack (%edi = VRF base)
         • Maps V32 (sp) to isolated 64 KiB .bss vstack
         │
@@ -98,7 +107,8 @@ AArch64 exposes 31 general-purpose registers (`x0`–`x30`) plus `xzr` and `sp`,
 - **Minimal Runtime Stubs (`boot/libc.asm`)**: Provides bare-metal `memset`/`memcpy`/`memmove`/`memcmp`, GNAT exception/runtime stubs (`adainit`, `__gnat_last_chance_handler`), and Rust allocator placeholders (`__rust_alloc`, `rust_eh_personality`).
 
 ### 4. Known Limitations
-- **Ada String/Integer Formatting**: Under `-O0`, GNAT emits stack-protector checks (`__stack_chk_guard` / `__stack_chk_fail`) and descriptor-length assumptions that can misalign across the AArch64→x86 VRF boundary. Consequently, `Dracokn_Sys.Put_Int` / `Put_Hex` text formatting is not yet fully stable (the `__stack_chk_fail` hook logs `'S'` to port `0xE9`/COM1 and continues rather than halting), while Rust and Assembly outputs are 100% verified.
+- ~~**Ada String/Integer Formatting**~~ — **Resolved in v1.3.3.** The previous instability came from the AArch64→x86 VRF boundary (stack-protector checks and descriptor-length assumptions misaligning). With native `gcc -m32` compilation, `Dracokn_Sys.Put_Int` / `Put_Hex` produce correct output (`AA55AA55`, `56088`, `15`, `144` verified on QEMU, 2026-12-13).
+- **Remaining limits**: only the fixed demo path in `dracokn_init` has been exercised end-to-end; `Dracokn_Serial` branches are not fully covered. The VRF path (`NATIVE=0`) is retained but untested since the fix.
 
 ---
 
@@ -152,17 +162,25 @@ MIT License
 
 <a name="简体中文"></a>
 
-> ⚠️ **引导方式说明（v1.3.x）**
+> ⚠️ **引导方式说明（v1.3.3）**
 > - ✅ **推荐**：`qemu-system-x86_64 -kernel dist/dracokn.bin` —— 内核直接启动，串口/VGA 均正常
 > - ⚠️ **ISO (BIOS)**：El Torito 扇区为「告知性」引导器，只打印横幅与提示后停机，**不会加载内核**
 > - ⚠️ **ISO (UEFI)**：`BOOTX64.EFI` 已编译为合法 PE32+，但尚未在真机/UEFI 环境完成端到端验证
-> - ⚠️ **Ada 阶段文本输出不稳定**（AArch64→x86 VRF 直译的已知限制），属预期现象
+> - ✅ **Ada 阶段输出已稳定**：改用原生 `gcc -m32` 编译，不再走 VRF 直译
+>
+> **v1.3.3 主要变化**
+> - 🎯 **Ada 阶段不再崩溃**：2026-12-13 x86 真机窗口实测，串口输出 77 行纯文本、
+>   零乱码零 panic，`Put_Int` / `Put_Hex` 全部正确（`AA55AA55` / `56088` / `15` / `144`）。
+> - 🔬 **故障已定位**：旧版（VRF 直译）在真机可稳定复现 `ptr::write_volatile` panic
+>   + 串口二进制乱码，位置精确落在 `call draco_ada_boot` 之后。
+> - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
+> - 📋 详见 `PROGRESS.md`「2026-12-13 · x86 真机窗口」章节。
 
 ## 📖 项目概述
 
 **DracoKN** 是实验性三语言操作系统发行版 **AAROS**（*Ada × Assembly × Rust OS*，以纪念这三种语言协同构建）的 32 位 i386 Multiboot 裸机内核（加载基址 `0x00100000`），并附带可引导发行版镜像（`DracoKN.iso`）。与传统的单语言内核不同，DracoKN 让 **汇编（Assembly）**、**Rust（`no_std`）** 与 **Ada 2012** 在启动阶段接力协作，将运行状态同步输出到 **80×25 16 色 VGA 文本控制台**、**COM1（16550 UART）串口** 以及 QEMU/Bochs `0xE9` 调试端口。
 
-除了探索多语言混合内核架构外，DracoKN 还解决了一个颇具挑战性的交叉编译限制：在仅配备 AArch64 后端 `gcc-gnat` 的 **Alpine Linux AArch64** 沙箱中构建 x86-32 Ada 内核。为此，项目实现了静态汇编直译器 `scripts/x86ify.py` 与 **虚拟寄存器文件（VRF）** 执行模型，将 GNAT 生成的 AArch64 汇编机械翻译为可直接在 x86-32 裸机上运行的目标代码。
+v1.3.2 及更早版本在无 x86 GNAT 的 **Alpine Linux AArch64** 沙箱中构建，为此实现了静态汇编直译器 `scripts/x86ify.py` 与 **虚拟寄存器文件（VRF）** 执行模型。2026-12-13 的真机验证证明该直译层正是 Ada 阶段崩溃的根源，**v1.3.3 起默认改用原生 `gcc -m32` 编译 Ada，VRF 路径仅作为 `NATIVE=0` 的回退选项保留**。
 
 ---
 

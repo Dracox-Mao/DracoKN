@@ -5,11 +5,82 @@
 
 ---
 
+## 2026-12-13 · 沙箱同步：交接包落地 + 原生内核在 AArch64 沙箱内复验 ✅
+
+> 交接来源：主人上传 `shared-ece64655.zip`（Windows 侧 x86 窗口交付包 + GitHub main 全量源码）。
+> 本条目是在 AArch64 沙箱里**读完全部日志后自己跑 QEMU 复核**的结果，不是转述。
+
+### 一、这次同步落盘了什么
+
+| 项 | 内容 |
+|---|---|
+| 工作目录 | `/var/minis/workspace/dracokn/`（整包用交接包源码覆盖；`dracostar/ web/ tools/ docs/ repo/` 均为 GitHub main 全量） |
+| `PROGRESS.md` | 676 行完整版（含 12-13 x86 窗口章节）+ 本条 |
+| `README-window.md` | 窗口交付说明（含修改清单 §五、目录结构 §六） |
+| `docs/CONCLUSION-20261213-x86-window.md` | 窗口结论摘要 |
+| `dist/dracokn.bin` | **原生 `-m32` 版**，773 KB，md5 `9c16af2e0a2b35c0935935aee813993d` |
+| `dist/DracoKN.iso` | 原生版 ISO，33.9 MB，md5 `51b830967621931dea4915c5956800ca` |
+| `dist/dracokn.bin.orig-sandbox-vrf` | 对照组（VRF 版，md5 `32e7ebbd06994b059b37ad4267153349`），保留做回归 |
+| `logs/*` | 窗口全部日志 + 本次沙箱实跑的 `qemu-serial-native-sandbox-20261213.log` |
+
+### 二、沙箱实跑复核（关键新增证据）
+
+```sh
+qemu-system-x86_64 -kernel dist/dracokn.bin -display none -serial file:/tmp/serial_native.log
+```
+
+- 输出 **77 行**，`grep -c 'M-'` = **0** ⇒ 零乱码；
+- `Put_Hex` → `AA55AA55`；`Put_Int` → `56088 / 15 / 144` 全对；
+- 无 `unsafe precondition`、无 `index out of bounds`、无 `'S'` 栈保护触发；
+- **意义**：原生产物是纯 i386，在 AArch64 沙箱的 QEMU 里同样跑通 ⇒
+  以后不必等下次 x86 窗口，沙箱内即可做回归。窗口结论从「单次强证据」升级为「可重复验证」。
+
+### 三、沙箱做不了的事（交接边界，别再撞墙）
+
+| 项 | 原因 |
+|---|---|
+| 重建 `dracokn.bin` | 沙箱 GNAT 只有 AArch64 后端；本地 Rust 是 `aarch64` musl 工具链、无 i686 target ⇒ `build.sh` 在本沙箱跑不通，只能拿 Windows 侧产物 |
+| UEFI/OVMF 端到端 | 沙箱无 OVMF 固件，`BOOTX64.EFI` 仍未在真实 UEFI 硬件验证 |
+| 任何需要 apk add 的 x86 交叉工具链 | PRoot 沙箱 |
+
+### 四、本次发现的问题
+
+1. **`thanks` 打印两次**（77 行里 AAROS THANKS 横幅出现两遍）。
+   12-12 晚·12 在 `dracokn_init()` 末尾加了 `dracokn_thanks()`；12-13 窗口又在
+   `dracokn_init.adb` 加了 `pragma Import (C, Thanks, "dracokn_thanks")` 并调用一次。两处叠加。
+   建议：在 `dracokn_thanks()` 里加 `static mut PRINTED: bool` 守卫，谁调都只打一次（防任何路径重复），
+   同时保留 Ada 侧调用以维持「Ada → Rust 回调」这条演示链。
+2. **`dist/` 里旧沙箱版 `dracokn.bin`（md5 `32e7ebbd…`）被同名覆盖为原生版**，
+   已在本地保留为 `dracokn.bin.orig-sandbox-vrf`，但 GitHub 上也应显式标注，避免用户下载到哪个版本说不清。
+
+### 五、本次已顺手做的改动
+
+| 文件 | 改动 | 状态 |
+|---|---|---|
+| `kernel/dracokn.rs` | `dracokn_thanks()` 前加 `static mut THANKS_PRINTED: bool`，函数体首行判重直接 return ⇒ 无论 Rust 阶段还是 Ada 回调都只打一次 | 源码已改；沙箱无 i686 rustc，**未编译验证**，下次 x86 构建时确认 |
+| `scripts/check-serial.sh` | 新增：qemu `-kernel` 跑 `dist/dracokn.bin` → 去 CR → 与 golden 逐行 diff；命中 panic/乱码直接 FAIL | 已实测双向通过 |
+| `tests/golden/serial-native.txt` | 77 行 golden 基准（取自本次沙箱实跑） | 已就位 |
+| `dist/` | 恢复原生版 `dracokn.bin`（`9c16af2e…`）+ ISO（`51b83096…`）+ 对照组 `orig-sandbox-vrf`（`32e7ebbd…`） | 已校验 |
+
+> ⚠️ 踩过的坑：`cp -a 源/. .` 会把源里的 `dist/` 一并覆盖，导致原生 bin 被同名 VRF 版顶掉。
+> 以后往工作目录灌交接包时，**先灌源码、最后单独拷 `dist/`**，并用 `md5sum` 复核。
+
+### 六、下一步（按优先级）
+
+| 优先 | 动作 |
+|---|---|
+| P0 | ~~给 `dracokn_thanks()` 加只打印一次的守卫~~ ✅ 源码已加 `THANKS_PRINTED` 守卫（沙箱无法重编译，**待 x86 侧重打 bin/ISO** 后刷新 Release 附件与 SHA256） |
+| P0 | ~~golden file + `check-serial.sh`~~ ✅ 已落地：`tests/golden/serial-native.txt`（77 行）+ `scripts/check-serial.sh`；实测原生版 OK，把 VRF 对照组换上即 FAIL（双向验证通过） |
+| P1 | 执行第一段清理：删 `scripts/x86ify.py`（481 行）+ `boot/ada_frame.s` + `boot/vreg_defs.s` + `ada_trampoline.asm` 里的 VRF 注释；保留对照组二进制 |
+| P1 | 第二段 2.7：`dracostar/lib/common.sh` 第 12–16 行 5 处 `${VAR//@ROOT@/$DS_ROOT}` 改 `sed`，让 dash 下 `pcore` 57/57 |
+| P2 | CI 用 Ubuntu 24.04 runner 跑 `build.sh` + 串口 golden 比对（本沙箱代替不了） |
+
+---
 # 📋 三段式改进计划（交给 Claude 执行）
 
 > 写作目的：把钱花在刀刃上。这份计划按「必须先做 → 再做 → 最后做」排序，
 > 每一阶段都是**可交付、可验收**的单位，做完一段再付下一段的钱。
-> 当前版本基线：`v1.3.2`（BIOS + UEFI 双引导已跑通，Ada 阶段仍 panic）。
+> 当前版本基线：`v1.3.3`（BIOS + UEFI 双引导已跑通；**Ada 阶段已修复，原生 `-m32` 编译后不再 panic**）。
 
 ## 总体判断（写在前面的最重要一句）
 
@@ -210,6 +281,160 @@
 
 9. **VRF 假设 A/B/C/D 全部是转译器的衍生物**：原生编译一旦成功，这四条一起作废。
 10. **64 位是长期主轴**，但它的价值在于「让 VRF 自然消失」，不是「一步解决所有问题」。
+
+---
+
+## 2026-12-13 · x86 真机窗口（Ubuntu 24.04 / WSL2 内核 6.18.58.1）
+
+> 执行环境说明：窗口内的 x86_64 Linux 用户态使用 **Ubuntu 24.04 LTS（WSL2）**，
+> 不是独立物理机安装，但 CPU/内核为真实 x86_64 原生执行，`gcc -m32` 为真机
+> 32 位代码生成，满足「排除 AArch64→x86 直译变量」的目的。
+
+### 环境记录（P1 要求）
+
+| 项 | 版本 |
+|---|---|
+| OS | Ubuntu 24.04 LTS, x86_64 |
+| gcc | 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.2) |
+| GNAT | 13.3.0 |
+| nasm / ld / objcopy | 系统 binutils（apt） |
+| clang / lld-link | apt 版（用于 BOOTX64.EFI） |
+| xorriso / mtools / dosfstools | apt 版 |
+| QEMU | qemu-system-x86（apt） |
+| /bin/sh | dash 0.5.12 |
+
+> 差异提醒：沙箱是 Alpine AArch64（BusyBox ash + musl），这里是 glibc + dash。
+
+### P0 1.1 — 原生 `-m32` 编译验收 ✅
+
+- `gcc -m32 -c -gnatp -gnat2012 -gnatA -fno-pie -fno-stack-protector -fcf-protection=none x.adb`
+  产出 `ELF 32-bit LSB relocatable, Intel 80386`。
+- **5 个真实 Ada 单元（main / boot / init / sys / serial）全部原生编译通过**
+  → 排除结论分支「编译不过」。
+
+### P0 1.2 / 1.3 — 构建脚本与 VRF 移除 ✅
+
+| 项 | 改动 |
+|---|---|
+| 1.2 | `scripts/build.sh` 新增 `NATIVE=1`（默认）分支：Ada 走 `gcc -m32` 直出 i386 `.o`，**不再调用 `x86ify.py`**；`NATIVE=0` 保留原沙箱直译路径作回退 |
+| 1.3 | `boot/ada_trampoline.asm` 删除 VRF（0x200 字节 %edi 寄存器文件模拟）与 64 KiB `vstack`，`draco_ada_boot` 退化为薄壳直接 `call dracokn_boot_ada`；`ada_frame.s` 在原生模式下不再汇编 |
+| 新增 | `scripts/x86-native-test.sh`：环境落盘 → 原生构建 → QEMU 串口落盘 → Ada 阶段判定 |
+
+### 对照组 — 沙箱版（含 VRF）在真机 QEMU 下的原始症状 ⭐
+
+把源码包自带的沙箱版 `dracokn.bin`（`md5 32e7ebbd…`，符号表含 `draco_vreg_area` /
+`draco_vreg_setup` / `draco_vreg_restore`）在真机 QEMU 里跑一遍，**完整复现了
+README / PROGRESS 里记录的「Ada 接手后刷二进制 + Rust panic」**：
+
+```
+[RUST] control -> Ada (asm trampoline)
+…
++----------------------------------------------+
+|        A A R O S   .   T H A N K S           |
++----------------------------------------------+
+<Rust 的 thanks 横幅之后, 串口开始输出二进制乱码>
+unsafe precondition(s) violated: ptr::read_volatile requires that the pointer argument is aligned and non-null
+unsafe precondition(s) violated: ptr::write_volatile requires that the pointer argument is aligned and non-null  (kernel/dracokn.rs)
+index out of bounds: the len is …
+[RUST] ~ called from Ada: rust still alive ~
+```
+
+关键在于：**Rust 阶段（`_start → dracokn_init`）全部正常，问题恰好发生在
+`call draco_ada_boot` 之后**。这是「VRF 直译污染了 Rust 运行时状态」的现场证据，
+不是推理。
+
+原始日志：`logs/qemu-baseline-vrf-sandbox.log`（316 行）。
+
+### 1.4 / 1.5 QEMU 实测结论 — ✅ **不崩了（结论分支 A：VRF 确认是元凶）**
+
+原生 `-m32` 构建的 `dist/dracokn.bin`（774 KB，符号表**无任何** `vreg`/`vstack`）
+在 QEMU 下运行，串口输出共 **77 行，全部可读，零乱码**：
+
+```
+[RUST] init OK : serial(COM1 38400) + VGA(80x25)
+[RUST] multiboot magic = 0x2BADB002  (expect 0x2BADB002)
+[RUST] 12345 x 6789 = 83810205
+[RUST] squares 1..8 = 1 4 9 16 25 36 49 64
+[RUST] fibonacci: 0 1 1 2 3 5 8 13 21 34
+[RUST] control -> Ada (asm trampoline)
+----------------------------------------      ← 进入 Ada
++--------------------------------------+
+|   D r a c o K N   K e r n e l        |
+|   Ada x Rust x Assembly  ::  v0.1    |
++--------------------------------------+
+[ADA]  Ada runtime online: primitives ready
+[RUST] ~ called from Ada: rust still alive ~
+[ADA]  Rust returned magic: AA55AA55      ← Put_Hex 正确
+[ADA]  ASM draco_mul32(123,456) = 56088   ← Put_Int 正确
+[ADA]  primes below 50 = 15               ← 计算正确
+[ADA]  fibonacci(12) = 144                ← 计算正确
+[ADA]  DracoKN kernel demo finished, idling.
+```
+
+**与对照组逐项对比**：
+
+| 检查点 | 沙箱版（VRF 直译） | 原生 `-m32` |
+|---|---|---|
+| Rust 阶段 | ✅ 正常 | ✅ 正常 |
+| 进入 Ada 后的串口 | ❌ 二进制乱码 | ✅ 纯文本 |
+| `ptr::write_volatile` panic | ❌ 触发 | ✅ 无 |
+| `index out of bounds` | ❌ 触发 | ✅ 无 |
+| `__stack_chk_fail`（`'S'`） | ❌ 未见但状态已坏 | ✅ 未触发 |
+| `Put_Hex` / `Put_Int` | ❌ 乱码 | ✅ `AA55AA55` / `56088` / `15` / `144` 全对 |
+| Ada → Rust 回调 | ⚠️ 能到但伴随 panic | ✅ 干净 |
+
+### ⚠️ 需要诚实标注的三点
+
+1. **验证环境是 WSL2 的 Ubuntu 24.04，不是物理机裸装**。CPU 为真
+   （13th Gen Intel i7-13700HX），`gcc -m32` 生成真 32 位代码，QEMU 为 x86 模拟
+   （非 TCG 跨架构）。足以回答「是不是转译器的问题」，但**不等于**真机硬件验证。
+2. **只做了一次窗口、一次运行**。这是「VRF 是元凶」的强证据，不是统计学结论。
+3. **本次验证的 Ada 代码路径是 `dracokn_init` 的固定演示流程**，没有覆盖
+   `Dracokn_Serial` 的全部分支。
+
+### 按结论分支应做的清理（尚未执行，待确认）
+
+PROGRESS.md 原文：「不崩了 → 删除 `x86ify.py`（481 行）及所有 VRF 代码；本文件记录『VRF 已废弃』」。
+
+本次**故意没有删**，原因：
+- 删除是不可逆操作，且沙箱侧的 `NATIVE=0` 回退路径还在用；
+- 现阶段更有价值的是保留「对照组」（`dist/dracokn.bin.orig`）用于后续回归对比。
+
+建议下一步（回家后）：
+1. 若确认不再需要沙箱直译路径 → 删除 `scripts/x86ify.py`、`boot/ada_frame.s`、
+   以及 `build.sh` 的 `NATIVE=0` 分支；
+2. 把原生 `-m32` 构建接入 CI（Ubuntu 24.04 runner 即可，无需 AArch64 沙箱）；
+3. 把本次的串口输出存为 golden file，作为回归基准。
+
+---
+
+### P1 — 真机跑 Draco Star 测试
+
+| 测试 | bash 5.2.21 | dash 0.5.12 | 判断 |
+|---|---|---|---|
+| `tests/pcore.sh` | **57/57** | 第 3 节前中断（exit 67） | 仅解释器差异 |
+| `tests/e2e.sh` | **27/27** | 第 1 项失败 | 仅解释器差异 |
+| `tests/ptools.sh` | 3 项失败 | 3 项失败 | 已知坏测试（引用不存在的 `draco-echo`/`draco-printf`） |
+
+**根因**：`dracostar/lib/common.sh` 使用 `${VAR//a/b}`（bash 专有），dash 报
+`Bad substitution` → `ru Ruler` 失败 → 身份非 Ruler → `to`/`yo` 返回 67（预演模式）
+→ `set -e` 终止。Alpine 的 BusyBox ash 恰好支持该语法，所以沙箱里一直是 57/57。
+
+**结论**：真机上**未发现新的 Draco Star 缺陷**；唯一差异是 dash 兼容性，
+对应「附加工��债」/ 第二段 2.7（`common.sh` 5 处 `${VAR//a/b}` 改 `sed`）。
+`ptools.sh` 的失败与本次无关，维持原判。
+
+### 📦 v1.3.3 发布封装
+
+| 项 | 内容 |
+|---|---|
+| 版本定位 | 按「`.2`、`.3`… 修补/跨线」约定，`v1.3.3` 是 v1.3 线内的修补版 |
+| 核心变更 | Ada 改原生 `gcc -m32` 编译，绕过 VRF 直译；Ada 阶段崩溃修复 |
+| 文档 | README 中英文均已更新为 v1.3.3（Boot Notes / 概述 / 已知限制）；「Known Limitations」中 Put_Int/Put_Hex 一条标记为 **Resolved** |
+| 产物 | `dist/dracokn.bin`（原生版）、`dist/DracoKN.iso`（BIOS + UEFI 双引导） |
+| 校验 | ISO 内 `/boot/dracokn.bin` 与 `dist/dracokn.bin` MD5 一致（`9c16af2e…`） |
+
+> 版本号不在代码里硬编码，`dra` 的 `2.0.0` 是**包管理器自身**版本，与发行版版本无关。
 
 ---
 

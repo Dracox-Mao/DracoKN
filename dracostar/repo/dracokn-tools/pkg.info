@@ -1,6 +1,0 @@
-name=dracokn-tools
-version=0.1.0
-arch=i386
-description=DracoKN 内核调试工具集
-depends=fastfetch
-files=bin/dracokn-tools

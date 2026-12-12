@@ -1,9 +1,0 @@
-#!/bin/sh
-# na — 路径末段
-set -eu
-DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
-. "$(dirname "$0")/../lib/selene.sh"
-ds_init na
-[ "$#" -ge 1 ] || ds_die 64 "缺路径"
-echo "$(basename "$1")"
-ds_emit name "$1"

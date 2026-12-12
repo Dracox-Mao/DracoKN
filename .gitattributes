@@ -1,4 +1,8 @@
-# Hide build/translation helper scripts from GitHub Linguist language statistics
-scripts/*.py linguist-detectable=false
-scripts/*.sh linguist-detectable=false
-boot/efi/*.c linguist-detectable=false
+# 二进制产物：不做行尾/文本转换，避免镜像校验被改坏
+*.iso  binary
+*.bin  binary
+*.img  binary
+*.EFI  binary
+*.efi  binary
+*.png  binary
+*.ttf  binary

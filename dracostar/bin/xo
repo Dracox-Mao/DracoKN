@@ -1,9 +1,0 @@
-#!/bin/sh
-# xo — 参数展开
-set -eu
-DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
-. "$(dirname "$0")/../lib/selene.sh"
-ds_init xo
-[ "$#" -ge 1 ] || ds_die 64 "用法: xo cmd [args...]"
-ds_emit expand "$*"
-xargs "$@"

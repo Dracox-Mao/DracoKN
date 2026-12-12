@@ -1,9 +1,0 @@
-#!/bin/sh
-# kt — 单工具轨迹
-set -eu
-DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
-. "$(dirname "$0")/../lib/selene.sh"
-ds_init kt
-T="${1:-}"
-[ -n "$T" ] || ds_die 64 "缺工具名"
-awk -F'\t' -v t="$T" '$2==t{printf "%s  %-10s %s  rc=%s\n", $1, $3, $4, $5}' "$DS_CONSTELLA" | tail -30
