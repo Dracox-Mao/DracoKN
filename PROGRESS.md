@@ -5,6 +5,132 @@
 
 ---
 
+# 📋 三段式改进计划（交给 Claude 执行）
+
+> 写作目的：把钱花在刀刃上。这份计划按「必须先做 → 再做 → 最后做」排序，
+> 每一阶段都是**可交付、可验收**的单位，做完一段再付下一段的钱。
+> 当前版本基线：`v1.3.2`（BIOS + UEFI 双引导已跑通，Ada 阶段仍 panic）。
+
+## 总体判断（写在前面的最重要一句）
+
+**DracoKN 的创新点（三语言接力 + VRF 静态转译）和它最大的技术债（Ada 阶段 panic）是同一件事。**
+所有改进必须围绕这条主线，不要先去堆功能。
+
+---
+
+## 🩹 第一段：止血 —— 让 Ada 阶段不再崩（约 1–2 天）
+
+**目标**：屏幕稳定、不再重启、Ada 阶段不再 panic。**不承诺 Ada 逻辑正确。**
+
+### 必做清单
+
+| # | 动作 | 文件 | 验收 |
+|---|---|---|---|
+| 1.1 | **诊断三行**：`draco_ada_boot` 出口、Ada 函数入口、`dracokn_rust_alive()` 入口各用 `out 0xE9` 打印一次 `%edi` | `boot/ada_trampoline.asm`、`kernel/dracokn.rs` | 三次值一致 → 排除假设 B；不一致 → 锁定根因 |
+| 1.2 | VGA 索引加边界钳制：`let idx = (ROW * W + COL) % (W * H)` | `kernel/dracokn.rs` | 即使 ROW/COL 被污染也不产生非法指针 |
+| 1.3 | `vstack` 前后各放 8 字节 canary，panic handler 打印其状态 | `boot/ada_trampoline.asm` | 能判定假设 C |
+| 1.4 | rustc 加 `-C debug-assertions=no -C overflow-checks=no`（**仅止血**） | `scripts/build.sh` | panic 消失 |
+| 1.5 | 加 QEMU 冒烟脚本：启动 15 秒，检查串口无 `[PANIC]`、无重启循环 | 新文件 `scripts/smoke.sh` | 一条命令跑完 |
+
+### ⚠️ 本段交付物**不能**宣称「Ada 可用**
+只是把可复现的崩溃压下去了。如果 1.1 的诊断显示是调用约定问题，必须进第二段。
+
+### 已知反向证据（供 Claude 参考，别重复踩）
+
+- 假设 A（cdecl 参数搬运缺失）/ B（`%edi` 被覆盖）/ C（vstack 溢出）三者中，
+  **B 的成本最低、最值得先排除**：10 行汇编即可。
+- 关闭 debug assertion **不会让内存破坏消失**，只会把崩溃推迟成静默数据损坏，
+  所以必须和 1.2 / 1.3 同时做。
+
+---
+
+## 🔧 第二段：分工重构 —— 让 Ada 只做驱动（约 1–2 周）
+
+**目标**：把 Ada 从「跑逻辑 + 回调 Rust」改成「单向被 Rust 调用的驱动模块」，
+**彻底消除 Ada → Rust 这条最难验证的路径**。
+
+### 为什么这么改
+
+| 现状 | 改后 |
+|---|---|
+| Ada 跑素数/Fib/格式化，需要回调 Rust | Ada 只做端口读写、位操作 |
+| 需要 Ada → Rust 回调（崩的正是这条） | **Rust → Ada 单向调用** |
+| 依赖 `Put_Int`/`Put_Hex` 的字符串格式化 | 不碰字符串，不需要格式化 |
+| VRF 需要双向保护 `%edi` | 只需保证进入 Ada 时 `%edi` 正确 |
+
+这个改法**同时解决了 P0 的一半**，因为最脆弱的那条路被删掉了。
+
+### 必做清单
+
+| # | 动作 | 文件 | 验收 |
+|---|---|---|---|
+| 2.1 | **写轮询版串口驱动**（`Interfaces.C` + `pragma Import`，不调 Rust） | `kernel/dracokn_uart.adb/.ads` | Ada 能独立 `Send(Byte)` / `Receive return Byte` |
+| 2.2 | **写轮询版键盘驱动**（读 0x60 / 0x64 端口） | `kernel/dracokn_kbd.adb/.ads` | Ada 能读到扫描码 |
+| 2.3 | **删除 Ada → Rust 回调**：移除 `dracokn_init.adb` 里的 `Rust_Alive`、`Thanks` 调用 | `kernel/dracokn_init.adb` | 调用图变成单向 |
+| 2.4 | **`thanks` 改回只在 Rust 阶段输出一次**，不再靠 Ada 路径 | `kernel/dracokn.rs` | 串口只出现一次 |
+| 2.5 | **`x86ify.py` 增加栈帧平衡校验**：统计每个单元的 `sub/add sp` 净变化，非零就报错 | `scripts/x86ify.py` | 不再静默生成破坏栈的代码 |
+| 2.6 | **`boot/bridge.asm`**：为 Rust→Ada 调用提供 cdecl 搬运 stub（`x0..x3` ↔ 栈参数） | 新文件 | 标准化调用边界 |
+| 2.7 | **bash → POSIX**：`dracostar/lib/common.sh` 里 5 处 `${VAR//a/b}` 改 `sed` | `dracostar/lib/common.sh` | dash 下能跑 |
+
+### 关键设计约束（Claude 必须遵守）
+
+- **Ada 只暴露纯函数**，内部**禁止**调用任何 Rust 符号
+- **Rust 单向调用 Ada**，调用点集中在少数几个 wrapper 里
+- 若本项目保留 VRF，则把它限制在「进入 Ada」这一个方向
+
+### ⚠️ 顺带提醒
+如果这一步没有做 2.1/2.2 就先去改调用约定，等于在不知道各环节是否依赖正确的情况下重建整条调用链。
+
+---
+
+## 🏗️ 第三段：从 Demo 到 OS（约 1–3 个月，按需推进）
+
+**目标**：让 AAROS 有「操作系统」的骨架。这一段的钱最好按阶段付，每阶段都要有可演示的东西。
+
+| 阶段 | 能力 | 依赖 | 里程碑 |
+|---|---|---|---|
+| 3.1 | **中断** | IDT、8259A/PIC、PIT | 定时器 tick 驱动，Ada 驱动可被中断调用 |
+| 3.2 | **内存管理** | Multiboot mmap、页帧分配、分页 | 能安全 `alloc/free` |
+| 3.3 | **进程/线程** | TSS、上下文切换 | 协作式 → 抢占式多任务 |
+| 3.4 | **系统调用** | syscall 入口、用户态 | Draco Star 命令真正跑在用户态 |
+| 3.5 | **驱动补齐** | PS/2 键盘、ATA | 可交互 shell |
+
+### 可选分支：去 VRF（大手术，单独评估）
+
+- **做法**：换到 x86_64 Linux 构建环境，装原生 x86 的 GNAT，`-m32` 直出 i386 目标
+- **收益**：可删除 `x86ify.py`（481 行）、`ada_frame.s`、VRF 寄存器模拟、`vstack`
+- **代价**：项目失去「在 AArch64 沙箱里编出 x86 内核」这个独特性
+- **建议**：若保留 VRF 作为研究对象，拆成独立仓库 `vrf-translator/`，配 benchmark 与正确性测试，
+  不要和内核强耦合
+
+---
+
+## 📌 附带工程债（任何一段都该顺手清掉）
+
+| 项 | 现状 | 应做 |
+|---|---|---|
+| `tests/ptools.sh` | 测的命令名 `draco-echo`/`draco-printf` **根本不存在**（实际叫 `eo`/`pf`） | 改正命令名，从干净临时目录跑 |
+| CI | 无 | GitHub Actions 跑 `pcore/e2e/ptools`，全绿才允许合并 |
+| 黄金输出测试 | 无 | 把「UEFI 引导 → Rust 阶段 → thanks」串口输出存为 golden file，每次构建比对 |
+| Release 流程 | 一天内连发 6 个版本、靠覆盖资产修正内容 | 引入 CHANGELOG；SHA256 自动写入 notes |
+| prerelease 标记 | v1.3.1/v1.3.2 挂着 prerelease | 稳定后可用的版本应取消该标记，让 `/releases/latest` 指向正确版本 |
+
+---
+
+## 🎯 给 Claude 的交接说明
+
+1. **先读这份计划的第一段**，不要跳过诊断直接改。
+2. `PROGRESS.md` 下方按日期倒序记录了所有历史踩坑，**修改前务必对照**，避免重复。
+3. 每次改动后必须：更新本文件 → 推送 GitHub → 若有 ISO 变化则更新 Release 资产。
+4. **禁止**把 DracoKN 相关内容写入日记忆。
+5. Ada 阶段目前是 `[PANIC]` 状态，这是**已知且正在修复**的问题，不要当作新发现的 bug。
+
+---
+
+> **约定：所有与 DracoKN / AAROS 相关的内容一律写入本文件，不写入日记忆。**
+
+---
+
 ## 📌 常驻约定（不随时间失效）
 
 ### 命名体系
