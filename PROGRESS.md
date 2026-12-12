@@ -213,6 +213,33 @@
 
 ---
 
+## 2026-12-12 (晚·12) · 仓库可发现性基建（Explore / Trending 索引）
+
+按「先做索引基础，不刷量」的原则，补齐了让仓库能被 GitHub 索引与推荐的基础设施。
+
+### 已完成
+
+| 项 | 内容 |
+|---|---|
+| **Topics** | 20 个：`ada` `rust` `assembly` `kernel` `operating-system` `bare-metal` `multiboot` `uefi` `x86` `x86-64` `i386` `cross-compilation` `aarch64` `transpiler` `osdev` `no-std` `gnat` `bootloader` `iso9660` `package-manager` |
+| **About 描述** | `AAROS: a bare-metal OS running Ada, Assembly and Rust on one boot chain. DracoKN kernel, i386 Multiboot, UEFI + BIOS ISO.` |
+| **Homepage** | 指向 `releases/latest` |
+| **社交预览图** | `docs/social-preview.png`（1280×640，深色背景 + AAROS 标题） |
+| **LICENSE** | MIT（含第三方字体声明：Ubuntu Font Licence 1.0 / SIL OFL 1.1） |
+| **CONTRIBUTING.md** | 说明项目定位、如何报 bug（必须带 SHA256 + 完整串口日志）、PR 规范、测试命令、已知问题过滤 |
+| **CODE_OF_CONDUCT.md** | 基于 Contributor Covenant 2.1 |
+| **SECURITY.md** | 明确当前无安全边界，`Royal` 密码是彩蛋不是安全机制 |
+| **Issue 模板** | `bug_report.md`（含已知问题过滤段）、`feature_request.md`（按层分类） |
+| **PR 模板** | 验证清单 + host 环境声明 |
+| **CI** | `.github/workflows/ci.yml`：shellcheck（advisory）+ Draco Star `pcore`/`e2e` 测试 |
+
+> 手动步骤：**GitHub 不允许 API 设置社交预览图**，需要在
+> Settings → General → Social preview 手动上传 `docs/social-preview.png`。
+
+### 尚未做（需要真实增长，不能靠脚本）
+- Trending 依赖相对增长速度 + fork/issue/讨论深度，无法人工制造
+- 新仓库可能有未公开的冷启动门槛
+
 ## 2026-12-12 (晚·11) · v1.4.0 预热公告已发布
 
 ### 发布内容
