@@ -127,8 +127,14 @@ DracoKN is designed as a foundation for exploring **hybrid-assurance systems pro
      - **Assembly**: Minimal hardware bring-up, context switching, and IRQ trampolines.
      - **Rust**: Memory-safe device drivers, VFS, and task scheduler.
      - **Ada / SPARK**: Formally verifiable critical subsystems (capability checks, IPC state machines, safety monitors).
-3. **Long-Term — Minimal Verifiable Distribution**:
+3. **Long-Term — Minimal Verifiable Distribution & Application Prospects**:
    - Evolve from a bare-metal demo into a microkernel capable of loading user-space ELF binaries, paired with the **Draco Star (`dra`)** package and privilege model (`Ruler` / `ru` / `ruto`) to form a self-contained, reproducible minimal OS distribution.
+
+### Application Prospects
+- **Embedded & Aerospace Control**: Leverage Ada/SPARK's formal verification capabilities alongside Rust's memory safety for flight controllers, industrial PLCs, and safety-critical edge nodes.
+- **High-Assurance Microkernel & Security Isolation**: Provide a clean TCB (Trusted Computing Base) where Assembly handles bare-metal context switches, Ada enforces capability/IPC invariants, and Rust drives peripherals without buffer overflows.
+- **Cross-Architecture Compiler & OS Education**: Serve as a concrete, inspectable teaching reference for Multiboot/UEFI dual-booting, ABI bridging, and static ISA translation (`x86ify.py` VRF model).
+- **Minimal Reproducible Appliance**: Combined with `dra` (`ruto`/`Ruler`), act as an immutable rescue system, network appliance, or deterministic build sandbox.
 
 ---
 
@@ -254,8 +260,14 @@ DracoKN 旨在探索**混合高可靠（Hybrid-Assurance）系统编程**的工�
      - **Assembly**：极简硬件启动、上下文切换与中断跳板。
      - **Rust**：内存安全的设备驱动、虚拟文件系统（VFS）与任务调度器。
      - **Ada / SPARK**：形式化可验证的关键安全子系统（权限检查、IPC 状态机、安全监控器）。
-3. **长期 —— 最小可验证微内核发行版**：
+3. **长期 —— 最小可验证微内核发行版与实际应用前景**：
    - 从裸机演示内核演进为支持加载用户态 ELF 程序的微内核，并与 **Draco Star (`dra`)** 包管理及权限模型（`Ruler` / `ru` / `ruto`）结合，构建自举、可复现的极简操作系统发行版。
+
+### 应用前景
+- **嵌入式与航空航天控制**：结合 Ada/SPARK 的形式化验证与 Rust 的内存安全特性，适用于飞控系统、工业 PLC 及高可靠边缘控制节点。
+- **高安全微内核与隔离底座**：构建极简可信计算基（TCB），由汇编负责底层上下文切换、Ada 守护权限与 IPC 状态机不变量、Rust 编写零内存越界风险的外设驱动。
+- **跨架构编译与操作系统教学范本**：作为可完整拆解的工程样本，直观展示 BIOS/UEFI 双引导、三语言 ABI 协同以及静态指令集转译（`x86ify.py` VRF 模型）。
+- **极简可复现专用系统**：配合 `dra`（`ruto`/`Ruler`）包与权限体系，可打包为不可变救援镜像、轻量网络设备固件或确定性沙箱底座。
 
 ---
 
