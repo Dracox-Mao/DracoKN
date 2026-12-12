@@ -1,0 +1,4 @@
+# Hide build/translation helper scripts from GitHub Linguist language statistics
+scripts/*.py linguist-detectable=false
+scripts/*.sh linguist-detectable=false
+boot/efi/*.c linguist-detectable=false
