@@ -18,31 +18,67 @@
 
 ---
 
-## 🩹 第一段：止血 —— 让 Ada 阶段不再崩（约 1–2 天）
+## ⏰ 时间窗口约束（2026-12-13 更新·最重要）
 
-**目标**：屏幕稳定、不再重启、Ada 阶段不再 panic。**不承诺 Ada 逻辑正确。**
+**只有 2026-12-13 一天能接触 x86 真机**，之后回到 AArch64 沙箱。
+
+这决定了整个计划的执行策略：
+
+| 结论 | 含义 |
+|---|---|
+| **机会只有一次** | 必须明天拿到「Ada 能否原生跑」的答案，否则这个结论永远拿不到 |
+| **长期计划不能占用窗口** | 64 位迁移是长期目标，但**明天绝不动手**（做不完，还会把结论弄丢） |
+| **明天唯一的战略目标** | 在 x86 上用 `gcc -m32` 原生编 Ada，跑 QEMU，看是否还 panic |
+
+### 明天（唯一窗口）的优先级
+
+| 优先 | 动作 | 目标 |
+|---|---|---|
+| **P0 必做** | 装 `gcc-gnat` → 改 `build.sh` 走原生 `-m32` → 链接 → QEMU | **拿到 Ada 崩溃/不崩溃的确定结论** |
+| **P0 必做** | 把所有改动、构建日志、QEMU 原始输出打包带走 | 回家能继续 |
+| **P1 尽量** | 在 x86 机上跑 `tests/pcore.sh` / `e2e.sh` | 沙箱结果不可信，趁真机跑出真结果 |
+| **P1 尽量** | 记录 `gcc --version` / GNAT 版本 / 目录结构 | 回家复现用 |
+| **P2 别做** | 64 位迁移、重写 `BOOTX64.EFI`、改 `common.sh`、写 `bridge.asm` | 与窗口无关，家里也能做 |
+
+**执行顺序**：先跑 `scripts/x86-native-test.sh`（若存在），10 分钟出结论，再决定后面怎么走。
+
+---
+
+## 🩹 第一段：x86 原生 32 位验证（1–2 天，必须用上 x86 窗口）
+
+**目标**：在原生 x86 环境下用 `gcc -m32` 编译 Ada，**排除 VRF 直译这个变量**，
+判断 Ada 阶段 panic 到底来自转译器还是 Ada 源码本身。
+
+> 改为「验证」而非「止血」：VRF 是最大的不确定因素，先把它拿掉，
+> 才知道接下来的问题是不是真要修。
 
 ### 必做清单
 
 | # | 动作 | 文件 | 验收 |
 |---|---|---|---|
-| 1.1 | **诊断三行**：`draco_ada_boot` 出口、Ada 函数入口、`dracokn_rust_alive()` 入口各用 `out 0xE9` 打印一次 `%edi` | `boot/ada_trampoline.asm`、`kernel/dracokn.rs` | 三次值一致 → 排除假设 B；不一致 → 锁定根因 |
-| 1.2 | VGA 索引加边界钳制：`let idx = (ROW * W + COL) % (W * H)` | `kernel/dracokn.rs` | 即使 ROW/COL 被污染也不产生非法指针 |
-| 1.3 | `vstack` 前后各放 8 字节 canary，panic handler 打印其状态 | `boot/ada_trampoline.asm` | 能判定假设 C |
-| 1.4 | rustc 加 `-C debug-assertions=no -C overflow-checks=no`（**仅止血**） | `scripts/build.sh` | panic 消失 |
-| 1.5 | 加 QEMU 冒烟脚本：启动 15 秒，检查串口无 `[PANIC]`、无重启循环 | 新文件 `scripts/smoke.sh` | 一条命令跑完 |
+| 1.1 | 装 `gnat gcc-multilib`，验证 `gcc -m32 -c x.adb` 可用 | 系统 | 能生成 i386 `.o` |
+| 1.2 | 改 `build.sh`：Ada 分支绕过 `x86ify.py`，直接 `gcc -m32 -O0 -gnatp` | `scripts/build.sh` | 不再调用 `x86ify.py` |
+| 1.3 | 移除 VRF 依赖：删 `ada_frame.s`、`ada_trampoline.asm` 寄存器模拟、`vstack` | `boot/` | 链接通过 |
+| 1.4 | 链接 + QEMU 实测 | `dist/dracokn.bin` | 拿到 Ada 阶段串口原始输出 |
+| 1.5 | **记录结论**：崩 / 不崩，完整串口日志 | 本文件 | 决定后续路线 |
+
+### 结论分支（明天出结论后按此走）
+
+| 结果 | 含义 | 后续 |
+|---|---|---|
+| **不崩了** | VRF 确认是元凶 | 删除 `x86ify.py`（481 行）及所有 VRF 代码；本文件记录「VRF 已废弃」 |
+| **仍然崩** | 问题在 Ada 源码（大概率 `Put_Int`/`Put_Hex`） | 定位到具体函数，读生成汇编，修 Ada 源码 |
+| **编译不过** | GNAT `-m32` 环境有问题 | 记录错误，回家用 32 位容器再试 |
 
 ### ⚠️ 本段交付物**不能**宣称「Ada 可用**
-只是把可复现的崩溃压下去了。如果 1.1 的诊断显示是调用约定问题，必须进第二段。
+只是把不确定性从「转译器」收窄到「Ada 源码」，且验证范围只有一次窗口。
 
-### 已知反向证据（供 Claude 参考，别重复踩）
+### 历史假设（若明天原生编译成功，这三条**全部作废**——它们都是 VRF 的衍生物）
 
-- 假设 A（cdecl 参数搬运缺失）/ B（`%edi` 被覆盖）/ C（vstack 溢出）三者中，
-  **B 的成本最低、最值得先排除**：10 行汇编即可。
-- 关闭 debug assertion **不会让内存破坏消失**，只会把崩溃推迟成静默数据损坏，
-  所以必须和 1.2 / 1.3 同时做。
-
----
+- 假设 A（cdecl 参数搬运缺失）：`bl` 直译成 `call` 没搬参数
+- 假设 B（`%edi` VRF 基址被覆盖）：成本最低，10 行汇编可排除
+- 假设 C（`vstack` 64 KiB 溢出）：写坏 `.bss` 里的 `ROW/COL`
+- 假设 D（debug assertion 放大）：关闭断言只是止血，不解决内存破坏
 
 ## 🔧 第二段：分工重构 —— 让 Ada 只做驱动（约 1–2 周）
 
@@ -83,25 +119,62 @@
 
 ---
 
-## 🏗️ 第三段：从 Demo 到 OS（约 1–3 个月，按需推进）
+## 🏗️ 第三段：64 位迁移 + OS 骨架（**长期计划**，1–3 个月）
 
-**目标**：让 AAROS 有「操作系统」的骨架。这一段的钱最好按阶段付，每阶段都要有可演示的东西。
+> **定位：长期目标，不占用 2026-12-13 的 x86 窗口。**
+> 明天只需为它做前瞻性准备（记录环境、保留 32 位可跑版本），不要动手实现。
+
+**目标**：把 AAROS 从 32 位 i386 迁移到 **x86_64 Long Mode**，并在其上补齐操作系统骨架。
+
+### 为什么 64 位
+
+| 32 位现状 | 64 位后 |
+|---|---|
+| Ada 走 `gcc -m32` + VRF 直译 | **原生 64 位编译，VRF 彻底消失** |
+| i386 保护模式 | x86_64 Long Mode |
+| Multiboot 1（`0x1BADB002`） | **Multiboot 2**（`0xE85250D6`）或 Limine |
+| 链接基址 `0x100000` | 可选高半区 `0xFFFFFFFF80000000` |
+| `BOOTX64.EFI` 要切 32 位 | **不必切模式，直接跳 ELF64** |
+
+### 3.1 骨架迁移（约 2–3 周）
+
+| 阶段 | 内容 | 说明 |
+|---|---|---|
+| 3.1.1 | **Multiboot2 / Limine 骨架** | 换掉 Multiboot 1（64 位不支持） |
+| 3.1.2 | **64 位入口 + 链接脚本** | 高半区可选，先做低地址更好调试 |
+| 3.1.3 | **4 级页表 + GDT/IDT 64 位** | 64 位下必须第一天就有 |
+| 3.1.4 | **Ada 原生 64 位** | `gcc -m64`，`pragma Import` 基本不改 |
+| 3.1.5 | **Rust `x86_64-unknown-none`** | 移植 VGA/UART 逻辑 |
+| 3.1.6 | **重写 `BOOTX64.EFI`** | 读 ELF64 → 退出 BootServices → 直接跳 |
+
+### 3.2 OS 能力（约 1–3 个月，按阶段付费）
 
 | 阶段 | 能力 | 依赖 | 里程碑 |
 |---|---|---|---|
-| 3.1 | **中断** | IDT、8259A/PIC、PIT | 定时器 tick 驱动，Ada 驱动可被中断调用 |
-| 3.2 | **内存管理** | Multiboot mmap、页帧分配、分页 | 能安全 `alloc/free` |
-| 3.3 | **进程/线程** | TSS、上下文切换 | 协作式 → 抢占式多任务 |
-| 3.4 | **系统调用** | syscall 入口、用户态 | Draco Star 命令真正跑在用户态 |
-| 3.5 | **驱动补齐** | PS/2 键盘、ATA | 可交互 shell |
+| 3.2.1 | **中断** | IDT、8259A/PIC、PIT | 定时器 tick 驱动，Ada 驱动可被中断调用 |
+| 3.2.2 | **内存管理** | 页帧分配、堆分配器 | 能安全 `alloc/free` |
+| 3.2.3 | **进程/线程** | TSS、上下文切换 | 协作式 → 抢占式多任务 |
+| 3.2.4 | **系统调用** | syscall 入口、用户态 | Draco Star 命令真正跑在用户态 |
+| 3.2.5 | **驱动补齐** | PS/2 键盘、ATA | 可交互 shell |
 
-### 可选分支：去 VRF（大手术，单独评估）
+### ⚠️ 迁移时会失效/作废的资产
 
-- **做法**：换到 x86_64 Linux 构建环境，装原生 x86 的 GNAT，`-m32` 直出 i386 目标
-- **收益**：可删除 `x86ify.py`（481 行）、`ada_frame.s`、VRF 寄存器模拟、`vstack`
-- **代价**：项目失去「在 AArch64 沙箱里编出 x86 内核」这个独特性
-- **建议**：若保留 VRF 作为研究对象，拆成独立仓库 `vrf-translator/`，配 benchmark 与正确性测试，
-  不要和内核强耦合
+| 资产 | 状态 |
+|---|---|
+| `scripts/x86ify.py`（481 行） | **删除** |
+| `boot/ada_frame.s`、VRF 寄存器模拟、`vstack` | **删除** |
+| `boot/eltorito.asm`（BIOS 引导扇区） | **失效**，64 位不需要 16→32 位保护模式切换；交给 GRUB2/Limine 或直接放弃 BIOS 路径 |
+| `boot/bridge.asm`（计划中的 2.6） | **不需要**，原生 ABI 直接对上 |
+
+### 代码量估算
+
+- 3.1.x：约 1500–2500 行（Multiboot2 头 + 入口 + 链接脚本 + 页表 + GDT/IDT + 移植 + 引导器）
+- 3.2.x：另计，按阶段评估
+
+### 可选：VRF 独立成研究项目
+
+若想保留「跨架构编译」作为学术卖点，把它拆成独立仓库 `vrf-translator/`，
+配 benchmark 与正确性测试，**不要和内核强耦合**——否则内核每个 bug 都先要排查是不是转译器造成的。
 
 ---
 
@@ -119,106 +192,24 @@
 
 ## 🎯 给 Claude 的交接说明
 
-1. **先读这份计划的第一段**，不要跳过诊断直接改。
-2. `PROGRESS.md` 下方按日期倒序记录了所有历史踩坑，**修改前务必对照**，避免重复。
-3. 每次改动后必须：更新本文件 → 推送 GitHub → 若有 ISO 变化则更新 Release 资产。
-4. **禁止**把 DracoKN 相关内容写入日记忆。
-5. Ada 阶段目前是 `[PANIC]` 状态，这是**已知且正在修复**的问题，不要当作新发现的 bug。
+### 时间窗口（最重要）
 
----
+1. **2026-12-13 只有一天能接触 x86 真机。**
+2. 当天的唯一战略目标是**拿到「Ada 能否原生跑」的确定结论**（第一段 1.1–1.5）。
+3. **不要把 64 位迁移塞进这一天**——做不完，而且会把结论弄丢。
 
-> **约定：所有与 DracoKN / AAROS 相关的内容一律写入本文件，不写入日记忆。**
+### 执行纪律
 
----
+4. **先读上面「⏰ 时间窗口约束」**，再动手。
+5. `PROGRESS.md` 下方按日期倒序记录了所有历史踩坑，**修改前务必对照**，避免重复。
+6. 每次改动后必须：更新本文件 → 推送 GitHub → 若有 ISO 变化则更新 Release 资产。
+7. **禁止**把 DracoKN 相关内容写入日记忆（用户明确要求）。
+8. Ada 阶段目前是 `[PANIC]` 状态，这是**已知且正在修复**的问题，不要当作新发现的 bug。
 
-## 📌 常驻约定（不随时间失效）
+### 关键判断
 
-### 命名体系
-| 层级 | 正式名称 | 说明 |
-|---|---|---|
-| 发行版 | **AAROS** | *Ada × Assembly × Rust OS*，纪念三种语言协作 |
-| 内核 | **DracoKN** (`dkn`) | 32 位 i386 Multiboot ELF32，加载基址 `0x100000` |
-| 包管/命令集 | **Draco Star** | `dra` 包管理 / `Ruler` 超级用户 / `ru` 切身份 / `ruto` 单次提权 / 48 个 2 字母命令 |
-| 仓库 | `Dracox-Mao/DracoKN` | 分支 `main` |
-
-### 版本号语义（强制）
-| 版本号 | 定位 | 打包内容 |
-|---|---|---|
-| **`x.y.0`** | **纯 CLI 版** | 内核 + Draco Star + 文本终端；**不打包** `KIOSK.EFI` / `desktop.c` / `/web` |
-| **`x.y.1`** | **嵌套 GUI 实验版** | 在 `.0` 基础上叠加图形实验，**必须能干净回落 CLI**，notes 标 experimental |
-| `.2` / `.3`… | 修补或跨线 | notes 中须标明归属 |
-
-### 版本状态
-- `v1.3.0` = 纯 CLI（含 Draco Star，无图形）
-- `v1.3.1` = 嵌套 GUI 实验版（KIOSK.EFI + web/ + desktop.c + Dillo 精简页）← 最新
-- 下一版纯 CLI 主线应发 **`v1.4.0`**
-
-### 身份系统与帝皇密码
-| 身份 | 获得 | 提示符 | 权限 |
-|---|---|---|---|
-| 普通用户 | 默认 | `user@host：/./&` | 只读 |
-| Ruler | `ru` | `ruler@host：/./＊` | 写操作 |
-| **Royal** | `ru --R` + 帝皇密码 | `Royal@host：/./≠` | 等同 Ruler |
-
-**帝皇密码：`dracoxmao`**（校验：`printf '%s' "$pass" | sha256sum | cut -c1-16` == `6f1e2b0e9a3d4c57`；错误返回 77，身份不变）
-
-实现与已知问题：
-- 明文 `dracoxmao` 就在 `dracostar/bin/ru` 里（"加密"只做了一半：比对值运行时算，来源是明文）
-- `README.md` 与文档里写了 `ru --R`；仅 `ru -h` 不列出 `--R`（唯一隐藏点）
-- `lib/common.sh` 的 `ds_is_ruler()` 同时认 `Ruler` 与 `Royal`
-- 加固方案（**未实施，保持现状**）：A 硬编码 sha256 前16位 / B 分段拼接 / C 从 `etc/.royal.key` 读
-
-### 引导现状
-- **UEFI 是唯一能启动内核的路径**：`boot/efi/bootx64.c` → `BOOTX64.EFI`（PE32+）
-- **BIOS (El Torito) 扇区是「告知版」**：只打印横幅 + 提示用 UEFI 或 `qemu -kernel`，不读盘。
-  曾尝试手写 32 位加载器（LBA 补丁 → 保护模式 → 跳 Multiboot），QEMU 下 int13 扩展读持续失败，**已回滚**。
-  下次要重做，优先用 **GRUB / Limine 的 El Torito 配置**，别手写扇区。
-- `scripts/patch_boot.py` 已删除；`mkiso.sh` 单遍打包。
-
-### 渲染路线（沙箱已验证）
-```sh
-apk add dillo xvfb imagemagick font-noto-cjk
-Xvfb :99 -screen 0 1280x800x24 &
-mkdir -p /root/.dillo && cat > /root/.dillo/dillorc <<'EOF'
-font_serif="Noto Sans CJK SC"
-font_sans_serif="Noto Sans CJK SC"
-font_monospace="Noto Sans Mono CJK SC"
-EOF
-dpid &                      # 必须！否则页面空白
-DISPLAY=:99 dillo -f -g 1280x800+0+0 file://.../aaros-dillo.html
-DISPLAY=:99 import -window root shot.png
-```
-| 坑 | 症状 | 解法 |
-|---|---|---|
-| weston 跑 Dillo | `Can't open display:` | Dillo 是 **FLTK/X11**，改用 **Xvfb** |
-| `dpid` 未起 | `can't start dpi daemon`、页面空白 | 先 `dpid &` |
-| 中文方框 | □□□ | `~/.dillo/dillorc` 显式指定 Noto CJK |
-| CSS 全失效 | flex/grid 塌掉 | Dillo 只吃 **CSS2 子集**，用纯块级元素 |
-
-**结论**：Dillo（1.7 MB，纯 C）是目前唯一能在沙箱真实出画的最轻引擎。渲染截图 `docs/aaros-dillo-render.png`。
-上内核的技术债：FLTK 换自绘 framebuffer，HTML/CSS 子集解析逻辑可复用。
-
-### 沙箱构建关键规则
-1. **Ada**：Alpine aarch64 的 `gcc-gnat` 只有 AArch64 后端 → `-O0 -fstack-clash-protection -gnatp -gnat2012 -gnatA -fno-pie` 编译，再经 `scripts/x86ify.py` 直译成 x86-32，用 `clang -target i386-linux-gnu` 汇编。
-2. **Rust**：`/root/.rustup` 的 `1.83.0-aarch64-unknown-linux-musl` + `i686-unknown-linux-gnu` 目标，`-C panic=abort -C relocation-model=static -C target-feature=-sse2`。
-3. **链接**：系统 `ld` 只有 aarch64 → 用 `x86_64-alpine-linux-musl-ld -m elf_i386 -T boot/link.ld`。
-4. **UEFI**：`clang -target x86_64-unknown-windows -ffreestanding -fno-stack-protector -fshort-wchar -mno-red-zone -mno-stack-arg-probe -O2` + `lld-link -subsystem:efi_application -nodefaultlib -dll -entry:<main>`。
-5. **PRoot 下禁止 `git commit`/`push`**（`invalid mode for object creation: copy`）→ 用 `/var/minis/skills/github-upload/scripts/gh_up.py` 或 GitHub Git Data API。
-6. **已知限制**：`-O0` 下 Ada `Put_Int`/`Put_Hex` 跨 VRF 边界有栈保护/长度描述符不匹配风险；Rust 与汇编输出 100% 稳定。
-
-### 字体与授权
-- **Ubuntu Sans Mono Bold 1.100**（© Canonical Ltd.，**Ubuntu Font Licence 1.0**）：`web/fonts/UbuntuSansMono-Bold.ttf`，只覆盖 ASCII/Latin（无 CJK）。
-- **Noto Sans CJK**（SIL OFL 1.1）：补足中文字形。
-- 单文件打包：`/tmp/bundle.py` 把 HTML+CSS+JS+字体全内联 → `web/aaros-terminal.html`（~320 KB，零外链）。
-
-### 测试基线
-```
-tests/royal.sh  → 10/10
-tests/dshell.sh → 11/11
-tests/pcore.sh  → 57/57
-tests/e2e.sh    → 27/27
-```
-`tests/ptools.sh` 中 `eo`/`pf` 在非 TTY 管道下有 3 项输出为空（既有问题，待查）。
+9. **VRF 假设 A/B/C/D 全部是转译器的衍生物**：原生编译一旦成功，这四条一起作废。
+10. **64 位是长期主轴**，但它的价值在于「让 VRF 自然消失」，不是「一步解决所有问题」。
 
 ---
 
