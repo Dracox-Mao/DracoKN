@@ -1,0 +1,11 @@
+# DracoKN Rust 交叉编译配置
+# 目标: i686 裸机 (与 Ada/汇编链接进同一个 32 位内核)
+[build]
+target = "i686-unknown-linux-gnu"
+
+[target.i686-unknown-linux-gnu]
+rustflags = [
+  "-C", "relocation-model=static",
+  "-C", "panic=abort",
+  "-C", "target-feature=-sse2",
+]
