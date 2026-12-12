@@ -504,6 +504,35 @@ CMD.dracokn = () => {
   return 0;
 };
 
+CMD.thanks = () => {
+  emit("thanks", "credit", "");
+  const R = '<span class="c-royal">';
+  const E = "</span>";
+  raw(R + "╔══════════════════════════════════════════════════════════════╗" + E);
+  raw(R + "║            A A R O S   ·   T H A N K S   Y O U               ║" + E);
+  raw(R + "╚══════════════════════════════════════════════════════════════╝" + E);
+  raw("");
+  raw('<span class="c-info">◆ 发行版</span>  AAROS  —— 为了纪念 <span class="c-b c-warn">A</span>da、<span class="c-b c-warn">A</span>ssembly、<span class="c-b c-warn">R</span>ust 三种语言');
+  raw("          它们风格迥异，却在这颗小小的内核里并肩工作。");
+  raw("");
+  raw('<span class="c-info">◆ 内核</span>    DracoKN —— 32 位 i386 Multiboot，三语言接力');
+  raw('          <span class="c-dim">Rust</span> 写控制台，<span class="c-dim">汇编</span> 搭跳板，<span class="c-dim">Ada</span> 跑强类型逻辑');
+  raw("");
+  raw('<span class="c-info">◆ 字体</span>    <span class="c-b">Ubuntu Sans Mono Bold</span> 1.100');
+  raw("          © 2011, 2022, 2023 Canonical Ltd.");
+  raw('          依据 <span class="c-ok">Ubuntu Font Licence 1.0</span> 开源发布');
+  raw('          <span class="c-dim">https://ubuntu.com/legal/font-licence</span>');
+  raw("");
+  raw('<span class="c-info">◆ 工具链</span>  GCC/GNAT · nasm · clang/lld · rustc · xorriso · QEMU');
+  raw("");
+  raw('<span class="c-info">◆ 协议</span>    DracoKN / AAROS 本身以 <span class="c-ok">MIT</span> 协议开源');
+  raw("");
+  raw('<span class="c-dim">──────────────────────────────────────────────────────────────</span>');
+  raw('<span class="c-dim">  开源的好，好使就好。愿每一个啃内核的夜晚都有回声。</span>');
+  raw('<span class="c-dim">  github.com/Dracox-Mao/DracoKN</span>');
+  return 0;
+};
+
 CMD.he = () => {
   raw('<span class="c-info">AAROS · Draco Star 命令速查</span>\n\n' +
     '  <span class="c-b">身份</span>    ru · ru --R · ruto &lt;cmd&gt; · hu\n' +
@@ -512,7 +541,7 @@ CMD.he = () => {
     '  <span class="c-b">文本</span>    eo 输出 · ba 搜索 · wc 计数 · pf 格式化\n' +
     '  <span class="c-b">系统</span>    ti 时间 · un 系统 · az 主机 · ab/di/na 路径 · zz 睡眠\n' +
     '  <span class="c-b">星座</span>    ky 总览（每条命令都会落一个星点）\n' +
-    '  <span class="c-b">内置</span>    fastfetch · dracokn · ver · clear · logout\n\n' +
+    '  <span class="c-b">内置</span>    fastfetch · dracokn · thanks · ver · clear · logout\n\n' +
     '<span class="c-dim">写操作需要 Ruler：ruto &lt;cmd&gt; 单次提权，或 ru 切换身份。</span>');
   return 0;
 };

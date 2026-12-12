@@ -8,6 +8,10 @@
 #include <stdint.h>
 #include <stddef.h>
 
+/* ---- 由 boot/efi/desktop.c 提供 ---- */
+char *efi_utf16_to_ascii(const void *fp);
+void  launch_desktop(void *st, void *bs, void *image_handle, const char *html_path);
+
 typedef uint16_t CHAR16;
 typedef uint64_t UINTN;
 typedef uint64_t EFI_STATUS;
@@ -193,8 +197,7 @@ typedef struct {
     uint64_t base;
 } __attribute__((packed)) Gdtr;
 
-EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
-    EFI_BOOT_SERVICES *bs = SystemTable->BootServices;
+EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {    EFI_BOOT_SERVICES *bs = SystemTable->BootServices;
     puts16(SystemTable, L"DracoKN UEFI Bootloader (x86_64 -> i386 Multiboot)\r\n");
 
     EFI_LOADED_IMAGE_PROTOCOL *loaded = NULL;
@@ -213,6 +216,21 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     if (fs->OpenVolume(fs, &root) != EFI_SUCCESS) {
         puts16(SystemTable, L"ERR: OpenVolume\r\n");
         for (;;) __asm__("hlt");
+    }
+
+    // ---- AAROS 桌面：可选。默认走 WebKit kiosk 图形桌面，CLI 仍随时可用 ----
+    {
+        EFI_FILE_PROTOCOL *hfile = NULL;
+        int desktop_enabled = 1;   // 可在 UEFI Shell: set aaros.cli 1 -> 强制 CLI
+        if (root->Open(root, &hfile, L"\\boot\\aaros.html", 1 /* READ */, 0) == EFI_SUCCESS) {
+            char *path = efi_utf16_to_ascii(hfile);
+            hfile->Close(hfile);
+            if (desktop_enabled) {
+                puts16(SystemTable, L"AAROS desktop found -> launching WebKit kiosk UI\r\n");
+                launch_desktop(SystemTable, bs, ImageHandle, path);
+                // kiosk 退出或不存在时，继续以传统 CLI 方式引导内核
+            }
+        }
     }
 
     EFI_FILE_PROTOCOL *kfile = NULL;

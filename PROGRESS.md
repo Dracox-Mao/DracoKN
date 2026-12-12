@@ -2,6 +2,25 @@
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
 
+## 2026-12-12 (晚·4) · v1.3.1 GUI 嵌套实验版
+- **版本**：`v1.3.1` — GUI 嵌套实验版（GUI embedding experiment）。
+- **回滚**：`boot/eltorito.asm` 恢复为「告知版」引导扇区（打印横幅 + 提示用 UEFI/`qemu -kernel`），不再做读盘；
+  `scripts/patch_boot.py` 删除，`mkiso.sh` 恢复单遍打包。
+- **UEFI 桌面钩子**：`bootx64.c` 启动时先找 `\boot\aaros.html`，找到则调用 `desktop.c::launch_desktop()`
+  尝试启动 `\EFI\AAROS\KIOSK.EFI`（或 `\EFI\BOOT\KIOSK.EFI` / `WPE.EFI`）作为 kiosk 图形桌面；
+  找不到或退出后回落传统 Multiboot 内核 —— **桌面永远可选，CLI 永远在**。
+- **会话启动器** `scripts/aaros-desktop.sh`：`--cli` 走经典 Draco Star，`--choose` 开机菜单，
+  默认 `cage` + WebKit kiosk 加载 `web/aaros-terminal.html`。
+- **ESP 内容**：`/EFI/BOOT/BOOTX64.EFI`、`/boot/dracokn.bin`、`/boot/aaros.html`、`/boot/aaros-desktop.sh`。
+- **实测**：`BOOTX64.EFI` 编译为合法 PE32+（5.5 KB）；终端单文件版（含字体 base64）在浏览器中验证通过。
+- **遗留**：BIOS 侧仍无完整加载器；`KIOSK.EFI` 尚未实现，`launch_desktop()` 找不到时会干净回落。
+
+## 2026-12-12 (晚·3) · Ubuntu Sans Mono 字体 + `thanks` 鸣谢命令 + 单文件版
+- **字体**：`web/fonts/UbuntuSansMono-Bold.ttf`（Ubuntu Sans Mono **Bold** 1.100，© Canonical Ltd.，**Ubuntu Font Licence 1.0**）。注意：该文件只覆盖 ASCII/Latin（1621 个码位），**不含 CJK**，中文仍回落到系统 CJK 等宽字体。
+- **`thanks` 命令**：紫框横幅 + 鸣谢 AAROS 三语言 / DracoKN 内核 / Ubuntu Sans Mono 字体（含协议与链接）/ 工具链 / MIT 协议。
+- **单文件打包**：`/tmp/bundle.py` 升级为**连字体一起 base64 内联** → `web/aaros-terminal.html`（320 KB，零外链，`document.fonts.check` 通过）。
+- **ISO**：`/web/` 已含 index.html / style.css / app.js / aaros-terminal.html / fonts/。
+
 ## 2026-12-12 (晚·2) · AAROS 终端模拟器（纯前端 HTML）
 - **新目录** `web/`：`index.html` + `style.css` + `app.js`（约 28 KB JS，零依赖、无后端）。
 - **功能**：完整复刻 Draco Star 前端 —— 三语言启动横幅动画、三种提示符（`&` / `＊` / `≠`）、

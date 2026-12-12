@@ -10,7 +10,7 @@
   --rose:#ff6f9c;
   --amber:#ffc861;
   --line:rgba(84,227,255,.16);
-  --mono:ui-monospace,"SFMono-Regular","JetBrains Mono","Cascadia Code",Menlo,Consolas,"Noto Sans Mono CJK SC",monospace;
+  --mono:"Ubuntu Sans Mono",ui-monospace,"SFMono-Regular","JetBrains Mono",Menlo,Consolas,"Noto Sans Mono CJK SC",monospace;
 }
 
 *{box-sizing:border-box}
