@@ -1,6 +1,100 @@
 # DracoKN & AAROS 开发进展记录
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
+> **约定：所有与 DracoKN / AAROS 相关的内容一律写入本文件，不写入日记忆。**
+
+---
+
+## 📌 常驻约定（不随时间失效）
+
+### 命名体系
+| 层级 | 正式名称 | 说明 |
+|---|---|---|
+| 发行版 | **AAROS** | *Ada × Assembly × Rust OS*，纪念三种语言协作 |
+| 内核 | **DracoKN** (`dkn`) | 32 位 i386 Multiboot ELF32，加载基址 `0x100000` |
+| 包管/命令集 | **Draco Star** | `dra` 包管理 / `Ruler` 超级用户 / `ru` 切身份 / `ruto` 单次提权 / 48 个 2 字母命令 |
+| 仓库 | `Dracox-Mao/DracoKN` | 分支 `main` |
+
+### 版本号语义（强制）
+| 版本号 | 定位 | 打包内容 |
+|---|---|---|
+| **`x.y.0`** | **纯 CLI 版** | 内核 + Draco Star + 文本终端；**不打包** `KIOSK.EFI` / `desktop.c` / `/web` |
+| **`x.y.1`** | **嵌套 GUI 实验版** | 在 `.0` 基础上叠加图形实验，**必须能干净回落 CLI**，notes 标 experimental |
+| `.2` / `.3`… | 修补或跨线 | notes 中须标明归属 |
+
+### 版本状态
+- `v1.3.0` = 纯 CLI（含 Draco Star，无图形）
+- `v1.3.1` = 嵌套 GUI 实验版（KIOSK.EFI + web/ + desktop.c + Dillo 精简页）← 最新
+- 下一版纯 CLI 主线应发 **`v1.4.0`**
+
+### 身份系统与帝皇密码
+| 身份 | 获得 | 提示符 | 权限 |
+|---|---|---|---|
+| 普通用户 | 默认 | `user@host：/./&` | 只读 |
+| Ruler | `ru` | `ruler@host：/./＊` | 写操作 |
+| **Royal** | `ru --R` + 帝皇密码 | `Royal@host：/./≠` | 等同 Ruler |
+
+**帝皇密码：`dracoxmao`**（校验：`printf '%s' "$pass" | sha256sum | cut -c1-16` == `6f1e2b0e9a3d4c57`；错误返回 77，身份不变）
+
+实现与已知问题：
+- 明文 `dracoxmao` 就在 `dracostar/bin/ru` 里（"加密"只做了一半：比对值运行时算，来源是明文）
+- `README.md` 与文档里写了 `ru --R`；仅 `ru -h` 不列出 `--R`（唯一隐藏点）
+- `lib/common.sh` 的 `ds_is_ruler()` 同时认 `Ruler` 与 `Royal`
+- 加固方案（**未实施，保持现状**）：A 硬编码 sha256 前16位 / B 分段拼接 / C 从 `etc/.royal.key` 读
+
+### 引导现状
+- **UEFI 是唯一能启动内核的路径**：`boot/efi/bootx64.c` → `BOOTX64.EFI`（PE32+）
+- **BIOS (El Torito) 扇区是「告知版」**：只打印横幅 + 提示用 UEFI 或 `qemu -kernel`，不读盘。
+  曾尝试手写 32 位加载器（LBA 补丁 → 保护模式 → 跳 Multiboot），QEMU 下 int13 扩展读持续失败，**已回滚**。
+  下次要重做，优先用 **GRUB / Limine 的 El Torito 配置**，别手写扇区。
+- `scripts/patch_boot.py` 已删除；`mkiso.sh` 单遍打包。
+
+### 渲染路线（沙箱已验证）
+```sh
+apk add dillo xvfb imagemagick font-noto-cjk
+Xvfb :99 -screen 0 1280x800x24 &
+mkdir -p /root/.dillo && cat > /root/.dillo/dillorc <<'EOF'
+font_serif="Noto Sans CJK SC"
+font_sans_serif="Noto Sans CJK SC"
+font_monospace="Noto Sans Mono CJK SC"
+EOF
+dpid &                      # 必须！否则页面空白
+DISPLAY=:99 dillo -f -g 1280x800+0+0 file://.../aaros-dillo.html
+DISPLAY=:99 import -window root shot.png
+```
+| 坑 | 症状 | 解法 |
+|---|---|---|
+| weston 跑 Dillo | `Can't open display:` | Dillo 是 **FLTK/X11**，改用 **Xvfb** |
+| `dpid` 未起 | `can't start dpi daemon`、页面空白 | 先 `dpid &` |
+| 中文方框 | □□□ | `~/.dillo/dillorc` 显式指定 Noto CJK |
+| CSS 全失效 | flex/grid 塌掉 | Dillo 只吃 **CSS2 子集**，用纯块级元素 |
+
+**结论**：Dillo（1.7 MB，纯 C）是目前唯一能在沙箱真实出画的最轻引擎。渲染截图 `docs/aaros-dillo-render.png`。
+上内核的技术债：FLTK 换自绘 framebuffer，HTML/CSS 子集解析逻辑可复用。
+
+### 沙箱构建关键规则
+1. **Ada**：Alpine aarch64 的 `gcc-gnat` 只有 AArch64 后端 → `-O0 -fstack-clash-protection -gnatp -gnat2012 -gnatA -fno-pie` 编译，再经 `scripts/x86ify.py` 直译成 x86-32，用 `clang -target i386-linux-gnu` 汇编。
+2. **Rust**：`/root/.rustup` 的 `1.83.0-aarch64-unknown-linux-musl` + `i686-unknown-linux-gnu` 目标，`-C panic=abort -C relocation-model=static -C target-feature=-sse2`。
+3. **链接**：系统 `ld` 只有 aarch64 → 用 `x86_64-alpine-linux-musl-ld -m elf_i386 -T boot/link.ld`。
+4. **UEFI**：`clang -target x86_64-unknown-windows -ffreestanding -fno-stack-protector -fshort-wchar -mno-red-zone -mno-stack-arg-probe -O2` + `lld-link -subsystem:efi_application -nodefaultlib -dll -entry:<main>`。
+5. **PRoot 下禁止 `git commit`/`push`**（`invalid mode for object creation: copy`）→ 用 `/var/minis/skills/github-upload/scripts/gh_up.py` 或 GitHub Git Data API。
+6. **已知限制**：`-O0` 下 Ada `Put_Int`/`Put_Hex` 跨 VRF 边界有栈保护/长度描述符不匹配风险；Rust 与汇编输出 100% 稳定。
+
+### 字体与授权
+- **Ubuntu Sans Mono Bold 1.100**（© Canonical Ltd.，**Ubuntu Font Licence 1.0**）：`web/fonts/UbuntuSansMono-Bold.ttf`，只覆盖 ASCII/Latin（无 CJK）。
+- **Noto Sans CJK**（SIL OFL 1.1）：补足中文字形。
+- 单文件打包：`/tmp/bundle.py` 把 HTML+CSS+JS+字体全内联 → `web/aaros-terminal.html`（~320 KB，零外链）。
+
+### 测试基线
+```
+tests/royal.sh  → 10/10
+tests/dshell.sh → 11/11
+tests/pcore.sh  → 57/57
+tests/e2e.sh    → 27/27
+```
+`tests/ptools.sh` 中 `eo`/`pf` 在非 TTY 管道下有 3 项输出为空（既有问题，待查）。
+
+---
 
 ## 2026-12-12 (晚·8) · 版本号语义确立 + Dillo 渲染收尾
 
