@@ -96,6 +96,56 @@ tests/e2e.sh    → 27/27
 
 ---
 
+## 2026-12-12 (晚·10) · v1.3.2 二次修复：UEFI ESP 真正跑通 ✅
+
+### 根因链（两层）
+1. **BusyBox `mkdosfs` 只支持 FAT32**，`-F 16` 参数被完全忽略
+   → 8 MiB ESP 被格式化成「簇数 14336 的 FAT32」，低于规范下限 65525，**非法**
+   → OVMF FAT 驱动拒绝挂载 → `BdsDxe: ... Not Found` → 转 PXE
+   **修法**：`apk add dosfstools`，脚本里显式探测 `/sbin/mkfs.fat`（真正的 4.2 版）
+2. **MBR 分区表反而害了 OVMF**
+   → 带 MBR 的 8/32 MiB ESP 仍报 `Not Found`
+   → 改成**纯 FAT16 superfloppy**（整盘无分区表）后一次通过
+
+### 最终方案（`scripts/mkiso.sh`）
+```sh
+ESP_MB=32 ; ESP_SECTORS=$((ESP_MB*2048))
+dd if=/dev/zero of=$FAT_IMG bs=512 count=$ESP_SECTORS
+/sbin/mkfs.fat -F 16 -n "DRACO_EFI" $FAT_IMG     # 必须 dosfstools 版
+mmd/mcopy ... ::/EFI/BOOT/BOOTX64.EFI ::/boot/dracokn.bin ...
+cp $FAT_IMG $ISO/boot/efiboot.img               # 不写 MBR
+```
+打包后自动校验：FAT 类型 + 簇数 + `mdir` 能否读到 `BOOTX64.EFI`。
+
+### 实测（QEMU + OVMF）
+```
+BdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00003"
+BdsDxe: starting Boot0001 ...
+DracoKN UEFI Bootloader (x86_64 -> i386 Multiboot)
+AAROS desktop found -> launching WebKit kiosk UI
+[desktop] no kiosk image found, falling back to CLI kernel
+Kernel loaded. Exiting BootServices & switching to i386...
+  +--------------------------------------+
+  |  D r a c o K N   K e r n e l  v0.1   |
+  +--------------------------------------+
+[RUST] init OK ...
++----------------------------------------------+
+|        A A R O S   .   T H A N K S           |
++----------------------------------------------+
+```
+✅ **UEFI 光盘引导端到端跑通**（此前一直未验证）。
+
+### 同时修复
+- **`thanks` 重复打印**：去掉 `dracokn_rust_alive()` 里的调用，只在 `dracokn_init()` 末尾输出一次。
+
+### 仍未解决
+- **Ada 交接阶段 Rust panic**：`ptr::write_volatile` 对齐/空指针断言失败
+  （`kernel/dracokn.rs` VGA 写入路径）。推测 Ada VRF 直译污染了 `ROW`/`COL` 或 VGA 基址。
+  现象：Ada 接手后串口继续刷二进制、VGA 停在 thanks 屏，符合已知限制但值得后续排查。
+
+### 版本策略
+**保留 `v1.3.2` 版本号，仅替换 Release 附件**（不新开版本）。
+
 ## 2026-12-12 (晚·9) · v1.3.1 反馈修复 + 内核内置 thanks
 
 ### 修复：问题 1 — BIOS 引导扇区被 boot-info-table 覆盖 ✅

@@ -243,7 +243,7 @@ pub extern "C" fn dracokn_thanks() {
 #[no_mangle]
 pub extern "C" fn dracokn_rust_alive() -> u32 {
     puts("[RUST] ~ called from Ada: rust still alive ~\n", CYAN);
-    dracokn_thanks();
+    // 注意：不在此处调用 dracokn_thanks()，否则会与 dracokn_init() 末尾的调用重复打印
     0xAA55AA55
 }
 
