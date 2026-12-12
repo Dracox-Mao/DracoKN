@@ -5,9 +5,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
 ISO="$DIST/iso"
 EFI_BUILD="$ROOT/build/efi"
-mkdir -p "$ISO/boot" "$ISO/EFI/BOOT" "$DIST" "$EFI_BUILD"
+mkdir -p "$ISO/boot" "$ISO/EFI/BOOT" "$ISO/repo" "$DIST" "$EFI_BUILD"
 
 cp "$DIST/dracokn.bin" "$ISO/boot/dracokn.bin"
+cp "$ROOT/README.md" "$ISO/README.md"
+[ -d "$ROOT/repo" ] && cp -r "$ROOT/repo/." "$ISO/repo/"
 nasm -f bin "$ROOT/boot/eltorito.asm" -o "$ISO/boot/eltorito.img"
 
 # Build UEFI x86_64 bootloader (BOOTX64.EFI) + FAT12/16 ESP image
