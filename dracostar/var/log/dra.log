@@ -1,0 +1,48 @@
+2026-12-12 18:44:59  dra pull: 从 /var/minis/shared/DracoStar/repo 拉取
+2026-12-12 18:44:59  dra pull: 索引已更新 -> /var/minis/shared/DracoStar/var/cache/dra/index.list
+2026-12-12 18:45:00  dra: 权限不足 — “install hello-editor” 需要 Ruler 权限
+2026-12-12 18:45:00       提权方式: ruto dra install hello-editor
+2026-12-12 18:45:00       或先切身份: ru
+2026-12-12 18:45:00  dra install: hello-editor 1.2.0 — DracoKN 文本编辑器
+2026-12-12 18:45:00  dra install: fastfetch 0.9.3 — 系统信息炫彩展示（无连线天龙座星点 Logo）
+2026-12-12 18:45:01  dra install: dracokn-tools 0.1.0 — DracoKN 内核调试工具集
+2026-12-12 18:45:01  dra check: 文件清单一致性
+2026-12-12 18:45:01  dra check: 全部完好
+2026-12-12 18:45:02  dra check: 文件清单一致性
+2026-12-12 18:45:02  dra check: 缺失 /bin/fastfetch (fastfetch)
+2026-12-12 18:45:02  dra check: 1 个缺失, 可 dra fix
+2026-12-12 18:45:02  dra check: 文件清单一致性
+2026-12-12 18:45:02  dra check: 缺失 /bin/fastfetch (fastfetch)
+2026-12-12 18:45:02  dra check: 1 个缺失, 可 dra fix
+2026-12-12 18:45:02  dra fix: 检查依赖与文件
+2026-12-12 18:45:02  dra fix: 重建 /bin/fastfetch (fastfetch)
+2026-12-12 18:45:02  dra fix: 完成
+2026-12-12 18:45:03  dra remove: fastfetch 被以下包依赖:
+2026-12-12 18:45:03  dra remove: 用 --force 强制卸载, 或先移除依赖者
+2026-12-12 18:45:03  dra remove: fastfetch 已卸载
+2026-12-12 18:45:04  dra install: star-shell 2.0.0 — Draco Star 默认命令解释器
+2026-12-12 18:45:05  dra upgrade: star-shell 2.0.0 -> 2.1.0
+2026-12-12 18:45:05  dra remove: star-shell 已卸载
+2026-12-12 18:45:05  dra install: star-shell 2.1.0 — Draco Star 默认命令解释器
+2026-12-12 18:45:05  dra pull: 从 /var/minis/shared/DracoStar/repo 拉取
+2026-12-12 18:45:05  dra pull: hello-editor 已缓存
+2026-12-12 18:45:05  dra verify: hello-editor 校验通过
+2026-12-12 18:45:06  dra verify: hello-editor 校验失败 (53c178f70d96b85a49781d27bb638aaf8a2041a6a0b8f8254fe4b0ce657c56f6 != 04e13deb23e013ff2b5bb5a7ecdd814902458a5ec44eef2c27a589b9376e8870)
+2026-12-12 18:45:06  dra install-local: 导入 demo-local
+2026-12-12 18:45:06  dra install: demo-local 0.1.0 — 本地演示
+2026-12-12 18:45:07  dra clean: 缓存已清空 (之前 30.5K)
+2026-12-12 18:45:07  dra sync: 校验缓存与仓库
+2026-12-12 18:45:07  dra sync: 拉取 dracokn-tools
+2026-12-12 18:45:07  dra pull: 从 /var/minis/shared/DracoStar/repo 拉取
+2026-12-12 18:45:07  dra pull: dracokn-tools 已缓存
+2026-12-12 18:45:07  dra sync: 拉取 fastfetch
+2026-12-12 18:45:07  dra pull: 从 /var/minis/shared/DracoStar/repo 拉取
+2026-12-12 18:45:07  dra pull: fastfetch 已缓存
+2026-12-12 18:45:07  dra sync: 拉取 hello-editor
+2026-12-12 18:45:07  dra pull: 从 /var/minis/shared/DracoStar/repo 拉取
+2026-12-12 18:45:07  dra pull: hello-editor 已缓存
+2026-12-12 18:45:07  dra sync: 拉取 star-shell
+2026-12-12 18:45:07  dra pull: 从 /var/minis/shared/DracoStar/repo 拉取
+2026-12-12 18:45:07  dra pull: star-shell 已缓存
+2026-12-12 18:45:07  dra sync: 同步 4 个包
+2026-12-12 18:45:24  dra list: 尚未安装任何包

@@ -5,11 +5,20 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
 ISO="$DIST/iso"
 EFI_BUILD="$ROOT/build/efi"
-mkdir -p "$ISO/boot" "$ISO/EFI/BOOT" "$ISO/repo" "$DIST" "$EFI_BUILD"
+mkdir -p "$ISO/boot" "$ISO/EFI/BOOT" "$ISO/repo" "$ISO/var" "$DIST" "$EFI_BUILD"
 
 cp "$DIST/dracokn.bin" "$ISO/boot/dracokn.bin"
 cp "$ROOT/README.md" "$ISO/README.md"
 [ -d "$ROOT/repo" ] && cp -r "$ROOT/repo/." "$ISO/repo/"
+
+# 打包 Draco Star 命令集 (ru / dra / ruto / 48 个 2 字母命令) 作为发行版用户层
+if [ -d "$ROOT/dracostar" ]; then
+  mkdir -p "$ISO/var/dracostar"
+  cp -r "$ROOT/dracostar/bin" "$ROOT/dracostar/lib" "$ROOT/dracostar/etc" \
+        "$ROOT/dracostar/repo" "$ISO/var/dracostar/"
+  chmod -R +x "$ISO/var/dracostar/bin" 2>/dev/null || true
+fi
+
 nasm -f bin "$ROOT/boot/eltorito.asm" -o "$ISO/boot/eltorito.img"
 
 # Build UEFI x86_64 bootloader (BOOTX64.EFI) + FAT12/16 ESP image

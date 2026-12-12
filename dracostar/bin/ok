@@ -1,0 +1,10 @@
+#!/bin/sh
+# ok — 剩余空间
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ok
+if [ "${1:-}" = "--json" ]; then
+    df -k | awk 'NR>1{printf "{\"fs\":\"%s\",\"total\":%s,\"used\":%s,\"free\":%s}\n",$1,$2,$3,$4}'
+else df -h; fi
+ds_emit space ""

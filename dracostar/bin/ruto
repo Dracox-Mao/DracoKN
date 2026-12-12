@@ -1,0 +1,88 @@
+#!/bin/sh
+# ============================================================
+#  Draco Star — `ruto` 授予单次 Ruler 权限
+#
+#  Draco Star 里超级用户叫 Ruler。ruto 用于“这一次”命令临时获得
+#  Ruler 权限, 命令结束后授权立即失效 (票据绑定当前进程 PID)。
+#
+#    ruto dra install foo     安装 (单次提权)
+#    ruto dra remove foo      卸载 (单次提权)
+#    ruto -k                  查看当前授权状态
+#    ruto -r                  撤销授权
+# ============================================================
+set -eu
+
+DRACO_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+CONF="$DRACO_ROOT/etc/dra.conf"
+if [ -f "$CONF" ]; then
+    . "$CONF"
+fi
+
+# 提权票据位置: 工程模式统一落在工程内 run/, 否则用配置里的 RUTO_SCOPE
+if [ "$DRACO_ROOT" != "/" ]; then
+    RUTO_SCOPE="$DRACO_ROOT/run/dra.ruto"
+fi
+RUTO_DIR="$(dirname "$RUTO_SCOPE")"
+
+mkdir -p "$RUTO_DIR"
+TICKET="$RUTO_DIR/dra.ruto"
+
+# 单条命令必须显式给出
+cmd="$*"
+
+# ---------------- 状态 / 撤销 ----------------
+if [ "$#" -eq 0 ] || [ "$1" = "-k" ] || [ "$1" = "--status" ]; then
+    if [ -f "$TICKET" ]; then
+        pid="$(cat "$TICKET")"
+        echo "ruto: 当前有一次有效 Ruler 授权 (PID $pid)"
+    else
+        echo "ruto: 当前没有 Ruler 授权"
+    fi
+    exit 0
+fi
+if [ "$1" = "-r" ] || [ "$1" = "--revoke" ]; then
+    rm -f "$TICKET"
+    echo "ruto: 授权已撤销"
+    exit 0
+fi
+
+# ruto 只提权 Draco Star 命令
+case "$cmd" in
+    dra\ *|dra) ;;
+    *)
+        echo "ruto: 只允许提权 Draco Star 命令 —— 请用 ruto dra <command>" >&2
+        exit 2
+        ;;
+esac
+
+if ! command -v dra >/dev/null 2>&1 && [ ! -x "$DRACO_ROOT/bin/dra" ]; then
+    echo "ruto: 找不到 dra 命令" >&2
+    exit 2
+fi
+
+echo "ruto: 本次授予 Ruler 权限 -> $cmd"
+
+# 写入本次授权票 (进程隔离: 用 $$ 让子 dra 能识别)
+printf '%s\n' "$$" > "$TICKET"
+
+cleanup() {
+    rm -f "$TICKET"
+}
+trap cleanup EXIT INT TERM
+
+# 执行真正的命令
+if command -v dra >/dev/null 2>&1; then
+    exec_dra="dra"
+else
+    exec_dra="$DRACO_ROOT/bin/dra"
+fi
+
+set -- $cmd
+case "$1" in
+    dra) shift;;
+esac
+"$exec_dra" "$@"
+
+rc=$?
+echo "ruto: 单次 Ruler 权限已回收"
+exit $rc

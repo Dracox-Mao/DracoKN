@@ -1,0 +1,23 @@
+#!/bin/sh
+# xi — 输出文件内容 (刻印: xiphos)
+#   xi [-n] file...
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init xi
+NUM=0; FILES=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -n) NUM=1; shift;;
+        -h|--help) echo "xi [-n] file..."; exit 0;;
+        *) FILES="$FILES $1"; shift;;
+    esac
+done
+set -- $FILES
+[ "$#" -ge 1 ] || ds_die 64 "需要至少一个文件"
+for f in "$@"; do
+    [ -f "$f" ] || ds_die 66 "不在: $f"
+    ds_emit read "$f"
+    if [ "$NUM" = 1 ]; then awk '{printf "%6d\t%s\n", NR, $0}' "$f"
+    else cat "$f"; fi
+done

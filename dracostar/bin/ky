@@ -1,0 +1,20 @@
+#!/bin/sh
+# ky — 星座总览
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ky
+LOG="$DS_CONSTELLA"
+[ -s "$LOG" ] || { echo "星座还没有星点"; exit 0; }
+TOTAL=$(awk 'END{print NR}' "$LOG")
+echo "═══════════ Draco Star 星座 ═══════════"
+echo "  星点总数: $TOTAL"
+echo
+awk -F'\t' '{c[$2]++} END{for (t in c) print c[t], t}' "$LOG" \
+    | sort -rn | awk '{
+        n=$1; bar=""; for (i=0; i<n && i<40; i++) bar=bar "▮";
+        printf "  %-6s %s %d\n", $2, bar, n }'
+echo
+echo "───── 最近事件 ─────"
+tail -10 "$LOG" | awk -F'\t' '{
+    t=strftime("%H:%M:%S", $1, 1); printf "  %s  %-6s %-10s %s\n", t, $2, $3, $4 }'

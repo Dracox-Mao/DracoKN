@@ -1,0 +1,9 @@
+#!/bin/sh
+# di — 路径父目录
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init di
+[ "$#" -ge 1 ] || ds_die 64 "缺路径"
+echo "$(dirname "$1")"
+ds_emit dir "$1"

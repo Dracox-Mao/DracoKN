@@ -1,0 +1,9 @@
+#!/bin/sh
+# zz — 睡眠
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init zz
+[ "$#" -ge 1 ] || ds_die 64 "需要秒数"
+ds_emit sleep "$1s"
+sleep "$1"

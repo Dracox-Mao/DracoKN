@@ -1,0 +1,22 @@
+#!/bin/sh
+# to — 触碰文件 (建立或刷新)
+#   to [--apply] file...
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init to
+APPLY=""; FILES=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --apply) APPLY="--apply"; shift;;
+        -h|--help) echo "to [--apply] file..."; exit 0;;
+        *) FILES="$FILES $1"; shift;;
+    esac
+done
+set -- $FILES
+[ "$#" -ge 1 ] || ds_die 64 "需要文件名"
+for f in "$@"; do ds_guard "触碰 $f" "$APPLY"; done
+for f in "$@"; do
+    : > "$f"
+    ds_emit touch "$f"
+done

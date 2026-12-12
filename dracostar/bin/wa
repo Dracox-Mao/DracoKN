@@ -1,0 +1,22 @@
+#!/bin/sh
+# wa — 查找文件
+#   wa [dir] [-name pat] [-type f|d]
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init wa
+DIR="."; PAT=""; TYPE=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -name) PAT="$2"; shift 2;;
+        -type) TYPE="$2"; shift 2;;
+        -h|--help) echo "wa [dir] [-name pat] [-type f|d]"; exit 0;;
+        *) DIR="$1"; shift;;
+    esac
+done
+[ -d "$DIR" ] || ds_die 66 "不是目录: $DIR"
+ds_emit find "$DIR ${PAT:-*}"
+if [ -n "$PAT" ] && [ -n "$TYPE" ]; then find "$DIR" -name "$PAT" -type "$TYPE"
+elif [ -n "$PAT" ]; then find "$DIR" -name "$PAT"
+elif [ -n "$TYPE" ]; then find "$DIR" -type "$TYPE"
+else find "$DIR"; fi | sort

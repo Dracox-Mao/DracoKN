@@ -1,0 +1,15 @@
+#!/bin/sh
+# ci — 改属主
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ci
+APPLY=""; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in --apply) APPLY="--apply"; shift;; -h|--help) echo "ci [--apply] USER file..."; exit 0;; *) A="$A $1"; shift;; esac
+done
+set -- $A
+[ "$#" -ge 2 ] || ds_die 64 "需要 USER 与文件"
+u="$1"; shift
+for f in "$@"; do [ -e "$f" ] || ds_die 66 "不在: $f"; ds_guard "改 $f 属主为 $u" "$APPLY"; done
+for f in "$@"; do chown "$u" "$f" 2>/dev/null || true; ds_emit chown "$f $u"; done

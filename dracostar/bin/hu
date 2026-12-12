@@ -1,0 +1,11 @@
+#!/bin/sh
+# hu — 当前身份
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init hu
+who="$(ds_identity)"
+if [ "${1:-}" = "--json" ]; then
+    r=false; ds_is_ruler && r=true
+    printf '{"identity":"%s","ruler":%s,"uid":%s}\n' "$who" "$r" "$(id -u)"
+else echo "$who"; ds_emit whoami "$who"; fi

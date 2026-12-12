@@ -1,0 +1,25 @@
+# DracoKN & AAROS 开发进展记录
+
+> 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
+
+## 2026-12-12 (晚) · 恢复 Royal 帝皇密码等入口 + Draco Star 进 ISO
+- **改动**：
+  1. `dracostar/bin/ru`：恢复隐藏入口 `ru --R`（帝皇密码校验 sha256 前 16 位，错误返回 77），`stdin`/TTY 均可输入；`-l` 支持紧跟用户名（顺手修掉 `-l` 误吞参数的旧 bug）。
+  2. `dracostar/lib/common.sh`：`ds_is_ruler()` 同时认可 `Royal` 身份。
+  3. `dracostar/` 整套源码（49 个 bin + lib + etc + repo）纳入仓库。
+  4. `scripts/mkiso.sh`：ISO 现在额外打包 `/repo/`、`/README.md`、`/var/dracostar/`（bin+lib+etc+repo）。
+- **实测**：`ru --R` 正确口令 → Royal / 错误口令 → rc=77 / `ru -h` 不列 `--R`；`ruto` 与 `dra install fastfetch` 全流程通过；`tests/pcore.sh` 57/57、`tests/e2e.sh` 27/27。
+- **遗留**：`tests/ptools.sh` 里 `eo`/`pf` 三项在非 TTY 管道下输出为空（与本次改动无关的既有问题，待查）。
+- **ISO**：`dist/DracoKN.iso` = 4.2 MB（BIOS El Torito + UEFI `BOOTX64.EFI`）。
+
+## 2026-12-12 · AAROS 命名确立、双引导 ISO 与文档/包更新
+- **当前版本**：GitHub Release `v1.2.0`（commit `00b022e3b7fe`），快照 `/var/minis/shared/snapshots/dracokn-20261212.tar.gz`
+- **完成事项**：
+  1. 确立发行版名称为 **AAROS**（Ada × Assembly × Rust OS），内核为 **DracoKN**，包管为 **Draco Star (`dra`/`ru`/`ruto`)**。
+  2. 重写英汉双语 `README.md`，补全三语言接力架构、VRF/x86ify 原理解析及应用前景。
+  3. 新增 `.gitattributes` 过滤辅助脚本，修正 GitHub 语言统计占比。
+  4. 新增 UEFI x86_64 引导器 `boot/efi/bootx64.c` -> `BOOTX64.EFI`，并升级 `scripts/mkiso.sh` 生成 BIOS (El Torito) + UEFI (`efiboot.img`) 双引导 `dist/DracoKN.iso`。
+  5. 新增 `repo/fastfetch/`（`fastfetch.pkg.tar`，带无连线 `#` 天龙座星点 Logo，OS 显示为 `AAROS`），供 `dra install fastfetch` 自行安装。
+- **已知问题 / 下一步**：
+  - Ada 侧 `Put_Int`/`Put_Hex` 在 VRF 直译后仍偶发栈保护触发（`__stack_chk_fail`），后续可改为 Ada 计算 + Rust/汇编统一输出，或引入原生 `i686-elf-gnat`。
+  - `BOOTX64.EFI` 在 QEMU OVMF 下已通过 PE32+ 格式校验与编译，后续可在真实 UEFI 环境或开启 OVMF 交互引导菜单进一步验证内核串口输出。
