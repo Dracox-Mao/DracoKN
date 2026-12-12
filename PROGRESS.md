@@ -159,9 +159,17 @@ Boot with UEFI (EFI/BOOT/BOOTX64.EFI) or
 [LICENSE] DracoKN / AAROS : MIT
 ```
 
-### 问题 4 — 文档一致性
-`README` 应显著标注：**当前版本请用 `qemu-system-x86_64 -kernel dist/dracokn.bin` 启动**；
-ISO 走 UEFI/BIOS 时 BIOS 仅提示、UEFI 理论可用但未在真机验证。
+### 问题 4 — 文档一致性 ✅
+- README 顶部已加中英双语「引导方式说明」。
+- **v1.3.2 Release notes 明确声明：v1.3.2 之前的版本无法从 ISO 直接启动**（见下方版本对照表）。
+
+| 版本 | BIOS 光盘 | UEFI 光盘 | 开箱即用 |
+|---|---|---|---|
+| v1.3.0 | ❌ 卡 SeaBIOS | ⚠️ 未验证 | ❌ |
+| v1.3.1 | ❌ 卡 Booting from DVD/CD | ⚠️ 未验证 | ❌ |
+| **v1.3.2** | ✅ 正常打印横幅 | ⚠️ 待真机验证 | ✅ BIOS 可用 |
+
+> 旧版本唯一可用的启动方式：`qemu-system-x86_64 -kernel dracokn.bin`
 
 ## 2026-12-12 (晚·8) · 版本号语义确立 + Dillo 渲染收尾
 
