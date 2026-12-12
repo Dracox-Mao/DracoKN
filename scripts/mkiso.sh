@@ -58,6 +58,7 @@ if command -v clang >/dev/null 2>&1 && command -v lld-link >/dev/null 2>&1; then
   mcopy -i "$ISO/boot/efiboot.img" "$DIST/dracokn.bin" ::/boot/dracokn.bin
   # 桌面 UI 与启动脚本随 ESP 一起分发，供 kiosk 外壳直接读取
   [ -f "$ISO/web/aaros-terminal.html" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/web/aaros-terminal.html" ::/boot/aaros.html
+  [ -f "$ISO/web/aaros-dillo.html" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/web/aaros-dillo.html" ::/boot/aaros-lite.html
   [ -f "$ISO/boot/aaros-desktop.sh" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/boot/aaros-desktop.sh" ::/boot/aaros-desktop.sh
 fi
 

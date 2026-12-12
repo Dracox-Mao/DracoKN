@@ -2,6 +2,41 @@
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
 
+## 2026-12-12 (晚·7) · Dillo 渲染路线通了 ⭐
+**这是第一次在沙箱里真实看到 AAROS 终端被浏览器渲染出来。**
+
+### 环境搭建（全部实测通过）
+```sh
+apk add dillo xvfb imagemagick font-noto-cjk
+Xvfb :99 -screen 0 1280x800x24 &     # 关键：Dillo 是 FLTK/X11，不吃 weston
+mkdir -p /root/.dillo && cat > /root/.dillo/dillorc <<EOF
+font_serif="Noto Sans CJK SC"
+font_sans_serif="Noto Sans CJK SC"
+font_monospace="Noto Sans Mono CJK SC"
+EOF
+DISPLAY=:99 dillo -f -g 1280x800+0+0 file://.../aaros-dillo.html
+DISPLAY=:99 import -window root shot.png
+```
+
+### 踩过的坑（重要）
+| 坑 | 症状 | 解法 |
+|---|---|---|
+| weston 跑 Dillo | `Can't open display:` | Dillo 用 **FLTK/X11** 后端，不吃 Wayland → 改用 **Xvfb** |
+| `dpid` 未起 | `can't start dpi daemon`、页面空白 | 先手动 `dpid &` 再起 dillo |
+| 中文全是方框 | 汉字显示为 □ | 写 `~/.dillo/dillorc` 显式指定 `Noto Sans SC/SC Mono` |
+| 全站 CSS 失效 | 侧栏、flex 布局整个塌掉 | Dillo 只吃 **CSS2 子集**：不能用 flex/grid/absolute/fixed |
+
+### 新增 `web/aaros-dillo.html`（5.9 KB）
+专门为轻量引擎写的精简版终端：
+- 只用 **块级元素** + `table.kv` 做信息表，不用 flex/grid/定位
+- `pre.banner` 画启动横幅，`.prompt` / `.out` + 8 种颜色类做输出分层
+- 完整内容：启动链日志 → `dra list` → 权限拒绝 → `ruto` 提权 → `fastfetch` 天龙座 Logo → `thanks` 鸣谢
+- **渲染结果**：中文正常、配色分层正确、边框完整（见 `/var/minis/attachments/aaros-dillo-render.png`）
+
+### 结论
+**Dillo 路线成立**：1.7 MB、纯 C、CSS2 子集、中文可解。是目前唯一在沙箱里真能出画的最轻引擎。
+上内核的技术债：FLTK 要换成自绘 framebuffer，但 HTML/CSS 子集解析逻辑可以复用。
+
 ## 2026-12-12 (晚·6) · 渲染攻坚 + thanks 扩充
 ### 渲染实验（沙箱内全部实测）
 | 方案 | 结果 | 原因 |
