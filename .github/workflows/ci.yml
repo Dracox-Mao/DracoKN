@@ -1,0 +1,44 @@
+name: shell tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  shellcheck:
+    name: shellcheck (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Run shellcheck on Draco Star scripts
+        run: |
+          shellcheck -S warning -s sh dracostar/bin/* dracostar/lib/* || true
+          shellcheck -S warning -s sh scripts/build.sh scripts/mkiso.sh || true
+
+  dracostar-tests:
+    name: Draco Star tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y dosfstools mtools nasm xorriso
+
+      - name: Symlink Draco Star into the expected location
+        run: |
+          sudo mkdir -p /var/minis/workspace
+          sudo ln -sfn "$GITHUB_WORKSPACE/dracostar" /var/minis/workspace/dracostar
+
+      - name: Run pcore tests
+        run: sh tests/pcore.sh
+
+      - name: Run e2e tests
+        run: sh tests/e2e.sh
+
+      - name: Show storage layout
+        if: always()
+        run: ls -la /var/minis/workspace/dracostar || true
