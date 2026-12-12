@@ -11,6 +11,12 @@ cp "$DIST/dracokn.bin" "$ISO/boot/dracokn.bin"
 cp "$ROOT/README.md" "$ISO/README.md"
 [ -d "$ROOT/repo" ] && cp -r "$ROOT/repo/." "$ISO/repo/"
 
+# 打包 AAROS 终端模拟器（纯前端 HTML 版）
+if [ -d "$ROOT/web" ]; then
+  mkdir -p "$ISO/web"
+  cp -r "$ROOT/web/." "$ISO/web/"
+fi
+
 # 打包 Draco Star 命令集 (ru / dra / ruto / 48 个 2 字母命令) 作为发行版用户层
 if [ -d "$ROOT/dracostar" ]; then
   mkdir -p "$ISO/var/dracostar"

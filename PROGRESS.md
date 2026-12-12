@@ -2,6 +2,14 @@
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
 
+## 2026-12-12 (晚·2) · AAROS 终端模拟器（纯前端 HTML）
+- **新目录** `web/`：`index.html` + `style.css` + `app.js`（约 28 KB JS，零依赖、无后端）。
+- **功能**：完整复刻 Draco Star 前端 —— 三语言启动横幅动画、三种提示符（`&` / `＊` / `≠`）、
+  `ru` / `ru --R`（帝皇密码，错误 rc=77）/ `ruto`、`dra` 全套子命令（含依赖自动安装）、
+  文件系/文本系/系统系/星座系命令、`fastfetch`（未安装时 rc=127 并提示安装）、`ky` 星点统计、命令历史（↑↓）、Ctrl-C / Ctrl-L。
+- **验证**：`browser_use` 实测 `ruto dra install fastfetch` → `fastfetch` 天龙座 Logo 正常渲染；输入行换行与光标定位已修。
+- **ISO**：`mkiso.sh` 新增打包 `/web/`；`DracoKN.iso` 现含 `README.md` + `repo/` + `var/dracostar/` + `web/`。
+
 ## 2026-12-12 (晚) · 恢复 Royal 帝皇密码等入口 + Draco Star 进 ISO
 - **改动**：
   1. `dracostar/bin/ru`：恢复隐藏入口 `ru --R`（帝皇密码校验 sha256 前 16 位，错误返回 77），`stdin`/TTY 均可输入；`-l` 支持紧跟用户名（顺手修掉 `-l` 误吞参数的旧 bug）。
