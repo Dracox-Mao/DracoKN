@@ -1,8 +1,8 @@
 # DracoKN
 
 <p align="center">
-  <strong>Ada × Rust × Assembly Tri-Language Bare-Metal Kernel & Minimal Distribution</strong><br>
-  <em>An experimental 32-bit i386 Multiboot kernel exploring cross-language collaboration, static ISA translation (VRF), and high-assurance OS architecture.</em>
+  <strong>AAROS — Ada × Assembly × Rust Experimental OS Distribution (Powered by DracoKN Kernel)</strong><br>
+  <em>An experimental 32-bit i386 Multiboot kernel (DracoKN) & distribution (AAROS) exploring cross-language collaboration, static ISA translation (VRF), and high-assurance OS architecture.</em>
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 
 ## 📖 Overview
 
-**DracoKN** is a 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) accompanied by a minimal bootable ISO image (`DracoKN.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
+**DracoKN** is the 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) powering **AAROS** (*Ada × Assembly × Rust OS*), an experimental minimal bootable distribution (`DracoKN.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
 
 Beyond being a polyglot kernel experiment, DracoKN solves a unique toolchain constraint: building an x86-32 Ada kernel inside an **Alpine Linux AArch64** sandbox where the native `gcc-gnat` compiler only targets AArch64. To bridge this gap, DracoKN introduces `x86ify.py` and a **Virtual Register File (VRF)** execution model that statically translates GNAT-emitted AArch64 assembly into runnable x86-32 machine code.
 
@@ -148,7 +148,7 @@ MIT License
 
 ## 📖 项目概述
 
-**DracoKN** 是一个 32 位 i386 Multiboot 裸机内核（加载基址 `0x00100000`）及其最小可引导发行版镜像（`DracoKN.iso`）。与传统的单语言内核不同，DracoKN 让 **汇编（Assembly）**、**Rust（`no_std`）** 与 **Ada 2012** 在启动阶段接力协作，将运行状态同步输出到 **80×25 16 色 VGA 文本控制台**、**COM1（16550 UART）串口** 以及 QEMU/Bochs `0xE9` 调试端口。
+**DracoKN** 是实验性三语言操作系统发行版 **AAROS**（*Ada × Assembly × Rust OS*，以纪念这三种语言协同构建）的 32 位 i386 Multiboot 裸机内核（加载基址 `0x00100000`），并附带可引导发行版镜像（`DracoKN.iso`）。与传统的单语言内核不同，DracoKN 让 **汇编（Assembly）**、**Rust（`no_std`）** 与 **Ada 2012** 在启动阶段接力协作，将运行状态同步输出到 **80×25 16 色 VGA 文本控制台**、**COM1（16550 UART）串口** 以及 QEMU/Bochs `0xE9` 调试端口。
 
 除了探索多语言混合内核架构外，DracoKN 还解决了一个颇具挑战性的交叉编译限制：在仅配备 AArch64 后端 `gcc-gnat` 的 **Alpine Linux AArch64** 沙箱中构建 x86-32 Ada 内核。为此，项目实现了静态汇编直译器 `scripts/x86ify.py` 与 **虚拟寄存器文件（VRF）** 执行模型，将 GNAT 生成的 AArch64 汇编机械翻译为可直接在 x86-32 裸机上运行的目标代码。
 
