@@ -40,13 +40,21 @@ if command -v clang >/dev/null 2>&1 && command -v lld-link >/dev/null 2>&1; then
     -c "$ROOT/boot/efi/desktop.c" -o "$EFI_BUILD/desktop.o"
   lld-link -subsystem:efi_application -nodefaultlib -dll -entry:efi_main \
     "$EFI_BUILD/desktop.o" "$EFI_BUILD/bootx64.o" -out:"$EFI_BUILD/BOOTX64.EFI"
+  # 可选的 kiosk 图形外壳 (desktop.c 会优先尝试加载它)
+  clang -target x86_64-unknown-windows -ffreestanding -fno-stack-protector \
+    -fshort-wchar -mno-red-zone -mno-stack-arg-probe -O2 \
+    -c "$ROOT/boot/efi/kiosk.c" -o "$EFI_BUILD/kiosk.o"
+  lld-link -subsystem:efi_application -nodefaultlib -dll -entry:kiosk_main \
+    "$EFI_BUILD/kiosk.o" -out:"$EFI_BUILD/KIOSK.EFI"
   cp "$EFI_BUILD/BOOTX64.EFI" "$ISO/EFI/BOOT/BOOTX64.EFI"
+  [ -f "$EFI_BUILD/KIOSK.EFI" ] && { mkdir -p "$ISO/EFI/AAROS"; cp "$EFI_BUILD/KIOSK.EFI" "$ISO/EFI/AAROS/KIOSK.EFI"; }
 
   # Create 2.88 MiB FAT ESP image (efiboot.img) for El Torito UEFI boot
   dd if=/dev/zero of="$ISO/boot/efiboot.img" bs=1024 count=2880 >/dev/null 2>&1
   mkdosfs -F 12 -n "DRACO_EFI" "$ISO/boot/efiboot.img" >/dev/null 2>&1
   mmd -i "$ISO/boot/efiboot.img" ::/EFI ::/EFI/BOOT ::/EFI/AAROS ::/boot
   mcopy -i "$ISO/boot/efiboot.img" "$EFI_BUILD/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+  [ -f "$EFI_BUILD/KIOSK.EFI" ] && mcopy -i "$ISO/boot/efiboot.img" "$EFI_BUILD/KIOSK.EFI" ::/EFI/AAROS/KIOSK.EFI
   mcopy -i "$ISO/boot/efiboot.img" "$DIST/dracokn.bin" ::/boot/dracokn.bin
   # 桌面 UI 与启动脚本随 ESP 一起分发，供 kiosk 外壳直接读取
   [ -f "$ISO/web/aaros-terminal.html" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/web/aaros-terminal.html" ::/boot/aaros.html

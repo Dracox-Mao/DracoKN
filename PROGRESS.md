@@ -2,6 +2,21 @@
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
 
+## 2026-12-12 (晚·5) · Kiosk 引导实验（真机 + 沙箱双验证）
+- **真机侧**：新增 `boot/efi/kiosk.c` → `KIOSK.EFI`（**6.0 KB，合法 PE32+**）。
+  - dump GOP（`Graphics Output Protocol`）的 framebuffer，画深海背景 + 顶部条 + 5x7 点阵标题/提示符；
+  - 内置 A-Z / 0-9 点阵字形表，缩放 2x 绘制；
+  - `desktop.c::launch_desktop()` 探测链路现在是：`\EFI\AAROS\KIOSK.EFI` → `\EFI\BOOT\KIOSK.EFI` → `WPE.EFI`，
+    **第一个已经真实存在**，所以现在真机会真的拉起 kiosk 画面（不再是空探测）。
+  - `mkiso.sh` 已把 `KIOSK.EFI` 同时放进 ISO `/EFI/AAROS/` 与 ESP `::/EFI/AAROS/`。
+- **沙箱侧**：`apk add cage webkit2gtk-4.1 epiphany dbus font-noto-cjk` 实测
+  - `cage -- epiphany <file://...>` 能起 wayland 会话（`wayland-0` socket 出现，`webkitgtk-6.0` 网络进程拉起），
+  - 但 **headless 后端无 DRM 节点**（`Failed to find any DRM render node`）+ 无实体显示，无法截到画面；
+    epiphany 因 `XdpPortal` (portal/dbus) 缺失最终 `exit=133`。
+  - 结论：**级联依赖太重**（WebKit 109 MiB + portal + dbus + Xwayland + DRM），不适合塞进 32 位内核。
+- **结论**：kiosk 路线可行但要拆两层 —— 内核/EFI 侧只负责「给出一块 framebuffer + 一个像素级外壳」，
+  真正 HTML/CSS 渲染必须交给带完整用户态的镜像（如 Linux + WebKit），AAROS 现阶段保留 CLI 为主路径。
+
 ## 2026-12-12 (晚·4) · v1.3.1 GUI 嵌套实验版
 - **版本**：`v1.3.1` — GUI 嵌套实验版（GUI embedding experiment）。
 - **回滚**：`boot/eltorito.asm` 恢复为「告知版」引导扇区（打印横幅 + 提示用 UEFI/`qemu -kernel`），不再做读盘；
