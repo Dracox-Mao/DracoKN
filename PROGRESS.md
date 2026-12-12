@@ -2,6 +2,29 @@
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
 
+## 2026-12-12 (晚·8) · 版本号语义确立 + Dillo 渲染收尾
+
+### 🔖 新增规范（已写入 `dracokn-dev` skill §3.5）
+| 版本号 | 定位 |
+|---|---|
+| **`x.y.0`** | **纯 CLI 版** —— 内核 + Draco Star 命令 + 文本终端；**不打包** KIOSK.EFI / desktop.c / /web |
+| **`x.y.1`** | **嵌套 GUI 实验版** —— 在 .0 基础上叠加图形实验，必须能干净回落 CLI |
+| `.2`、`.3`… | 修补/跨线，需在 notes 里标明归属 |
+
+效果：以后发 `.0` 是稳定可用的纯文本发行版，`.1` 才带 GUI 实验，用户按需下载。
+
+### 本轮 Dillo 渲染成果（已完成并推送）
+- **环境**：`apk add dillo xvfb imagemagick font-noto-cjk`，Xvfb `:99` + `dpid` + `~/.dillo/dillorc` 指定 Noto CJK。
+- **新增 `web/aaros-dillo.html`**（5.9 KB）：纯块级 + CSS2 子集，无 flex/grid/定位。
+  内容：启动链日志 → `dra list` → 权限拒绝 → `ruto` 提权 → `fastfetch` → `thanks`。
+- **实测渲染**：中文正常、颜色分层正确、边框完整 → 截图存档 `docs/aaros-dillo-render.png`
+- **已知坑表**：weston 不吃 FLTK / dpid 未起导致空白 / 中文需显式指定字体 / Dillo 不支持现代布局。
+
+### 当前版本状态
+- `v1.3.0` = 纯 CLI（含 Draco Star，无图形）
+- `v1.3.1` = 嵌套 GUI 实验版（KIOSK.EFI + web/ + desktop.c + Dillo 精简页）← 当前最新
+- 下一版若做纯 CLI 主线，应发 **`v1.4.0`**
+
 ## 2026-12-12 (晚·7) · Dillo 渲染路线通了 ⭐
 **这是第一次在沙箱里真实看到 AAROS 终端被浏览器渲染出来。**
 
