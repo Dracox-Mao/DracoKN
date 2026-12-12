@@ -1,70 +1,264 @@
 # DracoKN
 
-**Ada × Rust × Assembly 三语言裸机内核 + 最小发行版**
+<p align="center">
+  <strong>Ada × Rust × Assembly Tri-Language Bare-Metal Kernel & Minimal Distribution</strong><br>
+  <em>An experimental 32-bit i386 Multiboot kernel exploring cross-language collaboration, static ISA translation (VRF), and high-assurance OS architecture.</em>
+</p>
 
-32 位 i386 Multiboot 内核，启动后三语言接力工作，输出到 VGA 文本控制台与
-COM1 串口（QEMU `-serial stdio` 可直接看到）。
+<p align="center">
+  <a href="#english">English</a> • <a href="#简体中文">简体中文</a>
+</p>
 
+---
+
+<a name="english"></a>
+
+## 📖 Overview
+
+**DracoKN** is a 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) accompanied by a minimal bootable ISO image (`DracoKN.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
+
+Beyond being a polyglot kernel experiment, DracoKN solves a unique toolchain constraint: building an x86-32 Ada kernel inside an **Alpine Linux AArch64** sandbox where the native `gcc-gnat` compiler only targets AArch64. To bridge this gap, DracoKN introduces `x86ify.py` and a **Virtual Register File (VRF)** execution model that statically translates GNAT-emitted AArch64 assembly into runnable x86-32 machine code.
+
+---
+
+## ⚙️ Architecture & Boot Flow
+
+### Three-Language Relay
+
+```text
+boot/boot.asm (_start: Multiboot header 0x1BADB002, 16 KiB stack)
+  │
+  ├─► kernel/dracokn.rs :: dracokn_init(magic, mbi)        [Rust no_std]
+  │     • Initializes VGA (0xB8000) & COM1 UART (38400 baud)
+  │     • Verifies Multiboot magic (0x2BADB002) & MBI pointer
+  │     • Runs arithmetic, squares, and Fibonacci demos
+  │
+  └─► boot/ada_trampoline.asm :: draco_ada_boot()          [Assembly VRF Trampoline]
+        • Allocates 0x200-byte VRF on stack (%edi = VRF base)
+        • Maps V32 (sp) to isolated 64 KiB .bss vstack
+        │
+        └─► kernel/dracokn_boot.adb :: dracokn_boot_ada()  [Ada]
+              └─► kernel/dracokn_init.adb :: DracoKN_Init
+                    ├─► boot/libc.asm :: draco_serial_init()    [Assembly]
+                    ├─► kernel/dracokn.rs :: dracokn_rust_alive() [Rust callback -> 0xAA55AA55]
+                    ├─► kernel/kernel.asm :: draco_mul32(123, 456) [Assembly hot-path]
+                    └─► Ada native prime-counting & Fibonacci loops
 ```
-boot.asm (Multiboot 头 / 栈 / 跳转)
-   └─ dracokn_init()   ← Rust: VGA + UART 控制台、算术演示
-        └─ draco_ada_boot()  ← 汇编外壳（建虚拟寄存器文件）
-             └─ dracokn_boot_ada()  ← Ada: 初始化、回调 Rust、调用汇编
-                  ├─ draco_mul32()     ← 汇编：硬件乘法
-                  └─ dracokn_rust_alive() ← 回到 Rust
-```
 
-## 目录
+### Repository Layout
 
-| 路径 | 语言 | 内容 |
+| Path | Language | Role |
 |---|---|---|
-| `boot/boot.asm` | 汇编 | Multiboot 头、32 位入口、16 KiB 内核栈 |
-| `boot/libc.asm` | 汇编 | 端口 I/O、16550 UART、mem\*、Ada/Rust 运行时垫片 |
-| `boot/io.asm` | 汇编 | 给 Ada 的端口读写例程 |
-| `boot/ada_trampoline.asm` | 汇编 | Ada 直译代码的「虚拟寄存器文件」外壳 |
-| `boot/ada_frame.s` | 汇编 | 虚拟寄存器区 |
-| `kernel/kernel.asm` | 汇编 | `draco_mul32` / `draco_checksum` 热路径 |
-| `kernel/dracokn.rs` | Rust | 控制台、串口、`dracokn_init`、`dracokn_rust_alive` |
-| `kernel/dracokn*.adb/.ads` | Ada | 串口驱动、输出原语、内核初始化与演示 |
-| `kernel/dracokn_boot.adb` | Ada | 导出给汇编的引导过程 |
-| `scripts/build.sh` | Shell | 三语言全量构建 |
-| `scripts/x86ify.py` | Python | GNAT(AArch64) 汇编片段 → x86-32 直译器 |
-| `scripts/mkiso.sh` | Shell | GRUB 可引导 ISO（发行版镜像）|
+| `boot/boot.asm` | Assembly (NASM) | Multiboot header, 32-bit `_start` entry, 16 KiB kernel stack |
+| `boot/libc.asm` | Assembly (NASM) | Port I/O (`draco_outb`/`inb`), 16550 UART, `mem*`, GNAT/Rust runtime shims |
+| `boot/io.asm` | Assembly (NASM) | Port I/O wrappers exported to Ada |
+| `boot/ada_trampoline.asm` | Assembly (NASM) | VRF trampoline (`draco_ada_boot`), 64 KiB `vstack`, `__stack_chk_fail` hook |
+| `boot/ada_frame.s` | Assembly | Virtual register frame definitions |
+| `boot/eltorito.asm` | Assembly (NASM) | 512-byte El Torito 16-bit real-mode CD boot sector |
+| `boot/link.ld` | Linker Script | ELF32 layout anchored at `0x00100000` |
+| `kernel/kernel.asm` | Assembly (NASM) | Hot-path primitives: `draco_mul32`, `draco_checksum`, `draco_halt` |
+| `kernel/dracokn.rs` | Rust (`no_std`) | VGA/UART console driver, `dracokn_init`, `dracokn_rust_alive`, panic handler |
+| `kernel/dracokn_*.adb/.ads` | Ada 2012 | `Dracokn_Boot`, `Dracokn_Init`, `Dracokn_Serial`, `Dracokn_Sys`, `Dracokn_Main` |
+| `scripts/build.sh` | Shell | End-to-end tri-language cross-build pipeline |
+| `scripts/x86ify.py` | Python 3 | Static AArch64-to-x86-32 assembly translator (VRF model) |
+| `scripts/mkiso.sh` | Shell | ISO9660 + El Torito image packager (`xorriso`) |
 
-## 构建
+---
 
-依赖（Alpine aarch64 沙箱）：
+## 🔬 Core Technical Principles
 
+### 1. Static AArch64 → x86-32 Assembly Translation (`x86ify.py`)
+Because the host `gcc-gnat` on Alpine AArch64 lacks an x86 backend, Ada units are compiled with:
 ```sh
-apk add gcc gcc-gnat nasm binutils-x86_64 qemu-system-x86_64 mtools
-# Rust 交叉库: rustup 1.83.0 工具链 + i686-unknown-linux-gnu 目标
+gcc -S -O0 -fstack-clash-protection -gnatp -gnat2012 -gnatA -fno-pie <unit>.adb
+```
+`scripts/x86ify.py` then performs a deterministic, unit-namespaced translation:
+- **Namespace Isolation**: Renames internal `.L*`, `.LC*`, and `.LANCHOR0` symbols per Ada unit to prevent linker collisions.
+- **Instruction Lowering**: Translates 40+ AArch64 integer, shift, multiply/divide (`mul`, `madd`, `msub`, `udiv`, `sdiv`, `umull`), memory (`ldr*`, `str*`, `ldp`, `stp`), and branch (`cbz`, `cbnz`, `tbz`, `tbnz`, `b.<cc>`) mnemonics into x86-32 AT&T syntax, routing all intermediate values through `%eax` and `%edx`.
+- **Assembler & Linker**: Translated `.x86.s` files are assembled via `clang -target i386-linux-gnu` and linked with `x86_64-alpine-linux-musl-ld -m elf_i386`.
+
+### 2. Virtual Register File (VRF) & Stack Isolation
+AArch64 exposes 31 general-purpose registers (`x0`–`x30`) plus `xzr` and `sp`, whereas x86-32 only provides 8. Instead of attempting complex register allocation, `boot/ada_trampoline.asm` emulates the AArch64 register file in memory:
+- **`%edi` as VRF Base**: `draco_ada_boot` reserves `0x200` bytes on the stack and pins `%edi` to its base:
+  - `+0`: Saved host `EBP`
+  - `+8`: `V30` (`x30` link register)
+  - `+16 .. +248`: `V0..V29` (8 bytes per slot)
+  - `+256`: `V31` (`xzr` zero slot)
+  - `+264`: `V32` (`sp` virtual stack pointer)
+- **Isolated Virtual Stack (`vstack`)**: `V32` points to a dedicated 64 KiB `.bss` region (`vstack_top`), ensuring translated Ada stack frames never corrupt the real kernel stack.
+
+### 3. Polyglot ABI & Runtime Shims
+- **cdecl Backbone**: Assembly and Rust strictly follow 32-bit `cdecl`. `%edi` is preserved across the Ada boundary.
+- **Minimal Runtime Stubs (`boot/libc.asm`)**: Provides bare-metal `memset`/`memcpy`/`memmove`/`memcmp`, GNAT exception/runtime stubs (`adainit`, `__gnat_last_chance_handler`), and Rust allocator placeholders (`__rust_alloc`, `rust_eh_personality`).
+
+### 4. Known Limitations
+- **Ada String/Integer Formatting**: Under `-O0`, GNAT emits stack-protector checks (`__stack_chk_guard` / `__stack_chk_fail`) and descriptor-length assumptions that can misalign across the AArch64→x86 VRF boundary. Consequently, `Dracokn_Sys.Put_Int` / `Put_Hex` text formatting is not yet fully stable (the `__stack_chk_fail` hook logs `'S'` to port `0xE9`/COM1 and continues rather than halting), while Rust and Assembly outputs are 100% verified.
+
+---
+
+## 🛠️ Build & Run
+
+### Dependencies (Alpine AArch64)
+```sh
+apk add gcc gcc-gnat nasm clang binutils-x86_64 qemu-system-x86_64 xorriso python3
+# Rust 1.83.0 toolchain + i686-unknown-linux-gnu target
+rustup target add i686-unknown-linux-gnu
 ```
 
+### Commands
 ```sh
-make          # = sh scripts/build.sh && sh scripts/mkiso.sh
-make run      # qemu-system-x86_64 -kernel dist/dracokn.bin -serial stdio
+make          # Build dist/dracokn.bin (ELF32 Multiboot) and dist/DracoKN.iso
+make run      # Boot kernel in QEMU with COM1 serial output to stdio
+make clean    # Remove build/ and dist/
 ```
 
-产物：
+---
 
-- `dist/dracokn.bin` — Multiboot 32 位内核（i386 ELF）
-- `dist/DracoKN.iso` — GRUB 引导的 DracoKN 发行版镜像
+## 🚀 Future Prospects & Roadmap
 
-## 设计说明（给后来者）
+DracoKN is designed as a foundation for exploring **hybrid-assurance systems programming**:
 
-1. **Ada 后端的转译**：本沙箱的 GNAT 只有 aarch64 后端，因此
-   `scripts/x86ify.py` 把 GNAT 输出的 AArch64 汇编片段机械翻译成 x86-32：
-   - 使用「虚拟寄存器文件」（VRF）把 x0..x30 映射到固定槽位，避免寄存器分配冲突；
-   - 以 `-O0` 生成 Ada 代码，避免 AArch64 后端的 stack-probing 序列；
-   - 只覆盖整数指令族（本内核 40+ 种助记符）。
-2. **虚拟栈**：Ada 直译代码的栈指针放在 BSS 中的 `vstack`，与内核真实栈隔离。
-3. **三语言调用约定**：汇编外壳保存/恢复 `%edi`（VRF 基址），
-   Rust 与汇编层保持 cdecl。
-4. **已知限制**：Ada 侧的整数格式化（`Dracokn_Sys.Put_Int/Put_Hex`）
-   在直译后仍存在栈保护与长度字段不匹配的问题，文本输出尚不稳定；
-   Rust 与汇编层的输出完全正确。后续可改为：Ada 侧只负责计算，
-   字符串拼接交给汇编层（`draco_uart_puts`）或 Rust。
+1. **Short-Term — Toolchain & Bootloader Hardening**:
+   - **Native `i686-elf-gnat` Cross-Compiler** or **Thin Ada-to-Rust String Offload**: Either replace the `x86ify.py` VRF bridge with a native x86 GNAT cross-toolchain, or keep Ada focused on pure strongly-typed computation while delegating formatted output to Rust/`draco_uart_puts`.
+   - **Full Multiboot2 / GRUB / Limine ISO Boot**: Upgrade `boot/eltorito.asm` from a placeholder real-mode stub to a Stage-2 loader or GRUB/Limine configuration so `DracoKN.iso` boots directly into protected-mode `dracokn.bin` on real hardware and VMs.
+2. **Mid-Term — Core OS Subsystems**:
+   - **Interrupts & Memory Management**: Implement GDT, IDT, PIC/APIC, physical frame allocation (PMM), and 32-bit paging—wiring `boot/libc.asm`'s `__rust_alloc` stubs to a real Rust heap allocator (`linked_list_allocator`).
+   - **Clear Tri-Language Separation of Concerns**:
+     - **Assembly**: Minimal hardware bring-up, context switching, and IRQ trampolines.
+     - **Rust**: Memory-safe device drivers, VFS, and task scheduler.
+     - **Ada / SPARK**: Formally verifiable critical subsystems (capability checks, IPC state machines, safety monitors).
+3. **Long-Term — Minimal Verifiable Distribution**:
+   - Evolve from a bare-metal demo into a microkernel capable of loading user-space ELF binaries, paired with the **Draco Star (`dra`)** package and privilege model (`Ruler` / `ru` / `ruto`) to form a self-contained, reproducible minimal OS distribution.
 
-## 许可证
+---
 
-MIT
+## 📄 License
+
+MIT License
+
+---
+
+<a name="简体中文"></a>
+
+## 📖 项目概述
+
+**DracoKN** 是一个 32 位 i386 Multiboot 裸机内核（加载基址 `0x00100000`）及其最小可引导发行版镜像（`DracoKN.iso`）。与传统的单语言内核不同，DracoKN 让 **汇编（Assembly）**、**Rust（`no_std`）** 与 **Ada 2012** 在启动阶段接力协作，将运行状态同步输出到 **80×25 16 色 VGA 文本控制台**、**COM1（16550 UART）串口** 以及 QEMU/Bochs `0xE9` 调试端口。
+
+除了探索多语言混合内核架构外，DracoKN 还解决了一个颇具挑战性的交叉编译限制：在仅配备 AArch64 后端 `gcc-gnat` 的 **Alpine Linux AArch64** 沙箱中构建 x86-32 Ada 内核。为此，项目实现了静态汇编直译器 `scripts/x86ify.py` 与 **虚拟寄存器文件（VRF）** 执行模型，将 GNAT 生成的 AArch64 汇编机械翻译为可直接在 x86-32 裸机上运行的目标代码。
+
+---
+
+## ⚙️ 系统架构与启动流程
+
+### 三语言接力启动链
+
+```text
+boot/boot.asm (_start: Multiboot 头 0x1BADB002，16 KiB 内核栈)
+  │
+  ├─► kernel/dracokn.rs :: dracokn_init(magic, mbi)        [Rust no_std]
+  │     • 初始化 VGA (0xB8000) 与 COM1 串口 (38400 波特率)
+  │     • 校验 Multiboot 魔数 (0x2BADB002) 与 MBI 信息指针
+  │     • 执行算术乘法、平方表与斐波那契数列演示
+  │
+  └─► boot/ada_trampoline.asm :: draco_ada_boot()          [汇编 VRF 外壳]
+        • 在真实栈上分配 0x200 字节 VRF 空间（%edi 指向 VRF 基址）
+        • 将虚拟栈指针 V32 (sp) 指向独立的 64 KiB .bss vstack 区
+        │
+        └─► kernel/dracokn_boot.adb :: dracokn_boot_ada()  [Ada]
+              └─► kernel/dracokn_init.adb :: DracoKN_Init
+                    ├─► boot/libc.asm :: draco_serial_init()    [汇编]
+                    ├─► kernel/dracokn.rs :: dracokn_rust_alive() [回调 Rust -> 返回 0xAA55AA55]
+                    ├─► kernel/kernel.asm :: draco_mul32(123, 456) [汇编硬件乘法热路径]
+                    └─► Ada 原生素数统计（50 以内）与斐波那契循环
+```
+
+### 目录结构
+
+| 路径 | 语言 | 职责说明 |
+|---|---|---|
+| `boot/boot.asm` | 汇编 (NASM) | Multiboot 头、32 位 `_start` 入口、16 KiB 内核栈 |
+| `boot/libc.asm` | 汇编 (NASM) | 端口 I/O（`draco_outb`/`inb`）、16550 UART、`mem*` 族、Ada/Rust 运行时垫片 |
+| `boot/io.asm` | 汇编 (NASM) | 导出给 Ada 调用的端口读写封装 |
+| `boot/ada_trampoline.asm` | 汇编 (NASM) | VRF 跳板（`draco_ada_boot`）、64 KiB `vstack`、`__stack_chk_fail` 钩子 |
+| `boot/ada_frame.s` | 汇编 | 虚拟寄存器帧定义 |
+| `boot/eltorito.asm` | 汇编 (NASM) | 512 字节 El Torito 16 位实模式光盘引导扇区 |
+| `boot/link.ld` | 链接脚本 | 锚定在 `0x00100000` 的 ELF32 内存布局 |
+| `kernel/kernel.asm` | 汇编 (NASM) | 内核热路径原语：`draco_mul32`、`draco_checksum`、`draco_halt` |
+| `kernel/dracokn.rs` | Rust (`no_std`) | VGA/串口驱动、`dracokn_init`、`dracokn_rust_alive`、Panic 处理器 |
+| `kernel/dracokn_*.adb/.ads` | Ada 2012 | `Dracokn_Boot`、`Dracokn_Init`、`Dracokn_Serial`、`Dracokn_Sys`、`Dracokn_Main` |
+| `scripts/build.sh` | Shell | 三语言全自动交叉构建管线 |
+| `scripts/x86ify.py` | Python 3 | AArch64 → x86-32 静态汇编直译器（VRF 模型） |
+| `scripts/mkiso.sh` | Shell | ISO9660 + El Torito 镜像打包脚本（`xorriso`） |
+
+---
+
+## 🔬 核心技术原理
+
+### 1. AArch64 → x86-32 静态汇编直译（`x86ify.py`）
+由于 Alpine AArch64 环境下的 `gcc-gnat` 缺少 x86 后端，构建脚本首先以最小栈帧模式生成 AArch64 汇编：
+```sh
+gcc -S -O0 -fstack-clash-protection -gnatp -gnat2012 -gnatA -fno-pie <unit>.adb
+```
+随后由 `scripts/x86ify.py` 完成确定性的静态翻译：
+- **符号命名空间隔离**：为每个 Ada 单元的内部标签（`.L*`、`.LC*`、`.LANCHOR0`）自动追加单元后缀，消除多单元链接时的符号冲突。
+- **指令集降维映射**：覆盖 40 余种 AArch64 整数算术、逻辑移位、乘除法（`mul`、`madd`、`msub`、`udiv`、`sdiv`、`umull`）、访存（`ldr*`、`str*`、`ldp`、`stp`）及条件跳转（`cbz`、`cbnz`、`tbz`、`tbnz`、`b.<cc>`）指令，统一经由 `%eax` / `%edx` 中转生成 AT&T 语法的 x86-32 汇编。
+- **汇编与链接**：翻译后的 `.x86.s` 由 `clang -target i386-linux-gnu` 汇编，再通过 `x86_64-alpine-linux-musl-ld -m elf_i386` 与 Rust 静态库、NASM 目标文件统一链接。
+
+### 2. 虚拟寄存器文件（VRF）与栈隔离
+AArch64 拥有 31 个通用寄存器（`x0`–`x30`）以及 `xzr`/`sp`，而 x86-32 仅提供 8 个通用寄存器。为避免在直译器中引入复杂的图着色寄存器分配，`boot/ada_trampoline.asm` 在内存中直接模拟了一套完整的 AArch64 寄存器文件：
+- **`%edi` 作为 VRF 基址**：`draco_ada_boot` 在真实栈上开辟 `0x200` 字节空间并清零，将 `%edi` 固定为基址指针：
+  - `+0`：保存宿主 `EBP`
+  - `+8`：`V30`（对应 `x30` 链接寄存器）
+  - `+16 .. +248`：`V0..V29`（每个寄存器占 8 字节槽位）
+  - `+256`：`V31`（对应 `xzr` 零寄存器槽）
+  - `+264`：`V32`（对应 `sp` 虚拟栈指针）
+- **独立虚拟栈（`vstack`）**：`V32` 指向 `.bss` 段中专用的 64 KiB 区域（`vstack_top`），将 Ada 直译代码的栈帧与内核主栈彻底物理隔离。
+
+### 3. 多语言 ABI 契约与运行时垫片
+- **cdecl 主干约定**：汇编与 Rust 严格遵循 32 位 `cdecl` 调用约定，进入和离开 Ada 边界时由跳板保存/恢复 `%edi`。
+- **零依赖裸机垫片（`boot/libc.asm`）**：手写提供 `memset`/`memcpy`/`memmove`/`memcmp` 内存原语、GNAT 异常与初始化桩（`adainit`、`__gnat_last_chance_handler`）以及 Rust 分配器占位符号（`__rust_alloc`、`rust_eh_personality`）。
+
+### 4. 当前已知限制
+- **Ada 格式化输出稳定性**：在 `-O0` 下，GNAT 会插入栈保护检查（`__stack_chk_guard` / `__stack_chk_fail`）并生成依赖原生 ABI 布局的变长字符串描述符，经 AArch64→x86 VRF 直译后仍存在栈帧与长度字段错位风险。目前 `Dracokn_Sys.Put_Int` / `Put_Hex` 的输出尚未完全稳定（`__stack_chk_fail` 钩子会向 `0xE9`/COM1 打印 `'S'` 后继续执行而非停机），而 Rust 与汇编层的所有输出均已 100% 验证通过。
+
+---
+
+## 🛠️ 构建与运行
+
+### 依赖环境（Alpine AArch64）
+```sh
+apk add gcc gcc-gnat nasm clang binutils-x86_64 qemu-system-x86_64 xorriso python3
+# Rust 1.83.0 工具链 + i686-unknown-linux-gnu 目标
+rustup target add i686-unknown-linux-gnu
+```
+
+### 常用命令
+```sh
+make          # 构建 dist/dracokn.bin (ELF32 Multiboot) 与 dist/DracoKN.iso
+make run      # 使用 QEMU 启动内核并将 COM1 串口直出到终端
+make clean    # 清理 build/ 与 dist/ 目录
+```
+
+---
+
+## 🚀 发展前景与演进路线
+
+DracoKN 旨在探索**混合高可靠（Hybrid-Assurance）系统编程**的工程实践，未来可沿以下三个阶段演进：
+
+1. **短期 —— 工具链原生化与引导完善**：
+   - **原生 `i686-elf-gnat` 交叉编译 / 职责剥离**：引入原生 x86 GNAT 交叉工具链替代 `x86ify.py` 直译层，或让 Ada 专注纯强类型逻辑计算、将字符串格式化统一交由 Rust 或汇编 `draco_uart_puts` 处理。
+   - **完整的 ISO 保护模式引导**：将 `boot/eltorito.asm` 从实模式占位扇区升级为二级引导器或集成 GRUB / Limine 配置，使 `DracoKN.iso` 可直接在真机或虚拟机上无缝引导进入保护模式内核。
+2. **中期 —— 核心操作系统子系统**：
+   - **中断与内存管理**：补全 GDT、IDT、PIC/APIC 中断控制器、物理页帧分配器（PMM）与 32 位分页机制，并将 `boot/libc.asm` 中的 `__rust_alloc` 垫片接入真正的 Rust 堆分配器（如 `linked_list_allocator`）。
+   - **清晰的三语言职责边界**：
+     - **Assembly**：极简硬件启动、上下文切换与中断跳板。
+     - **Rust**：内存安全的设备驱动、虚拟文件系统（VFS）与任务调度器。
+     - **Ada / SPARK**：形式化可验证的关键安全子系统（权限检查、IPC 状态机、安全监控器）。
+3. **长期 —— 最小可验证微内核发行版**：
+   - 从裸机演示内核演进为支持加载用户态 ELF 程序的微内核，并与 **Draco Star (`dra`)** 包管理及权限模型（`Ruler` / `ru` / `ruto`）结合，构建自举、可复现的极简操作系统发行版。
+
+---
+
+## 📄 开源协议
+
+MIT License
