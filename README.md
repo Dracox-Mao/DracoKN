@@ -13,6 +13,12 @@
 
 <a name="english"></a>
 
+> ⚠️ **Boot Notes (v1.3.x)**
+> - ✅ **Recommended**: `qemu-system-x86_64 -kernel dist/dracokn.bin` — boots the kernel directly
+> - ⚠️ **ISO (BIOS)**: the El Torito sector is informational — it prints a banner and halts, it does **not** load the kernel
+> - ⚠️ **ISO (UEFI)**: `BOOTX64.EFI` builds as valid PE32+ but has not been end-to-end verified on real UEFI hardware
+> - ⚠️ **Ada-stage text output is unstable** (known AArch64→x86 VRF translation limitation)
+
 ## 📖 Overview
 
 **DracoKN** is the 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) powering **AAROS** (*Ada × Assembly × Rust OS*), an experimental minimal bootable distribution (`DracoKN.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
@@ -145,6 +151,12 @@ MIT License
 ---
 
 <a name="简体中文"></a>
+
+> ⚠️ **引导方式说明（v1.3.x）**
+> - ✅ **推荐**：`qemu-system-x86_64 -kernel dist/dracokn.bin` —— 内核直接启动，串口/VGA 均正常
+> - ⚠️ **ISO (BIOS)**：El Torito 扇区为「告知性」引导器，只打印横幅与提示后停机，**不会加载内核**
+> - ⚠️ **ISO (UEFI)**：`BOOTX64.EFI` 已编译为合法 PE32+，但尚未在真机/UEFI 环境完成端到端验证
+> - ⚠️ **Ada 阶段文本输出不稳定**（AArch64→x86 VRF 直译的已知限制），属预期现象
 
 ## 📖 项目概述
 

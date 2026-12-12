@@ -18,6 +18,9 @@ procedure DracoKN_Init is
    function Rust_Alive return unsigned;
    pragma Import (C, Rust_Alive, "dracokn_rust_alive");
 
+   procedure Thanks;
+   pragma Import (C, Thanks, "dracokn_thanks");
+
    procedure Serial_Init;
    pragma Import (C, Serial_Init, "draco_serial_init");
 
@@ -48,6 +51,10 @@ begin
    R := Rust_Alive;
    Dracokn_Sys.Put ("[ADA]  Rust returned magic: ");
    Dracokn_Sys.Put_Hex (R);
+   Dracokn_Sys.NL;
+
+   --  Ada -> Rust: 内核内置鸣谢 (dracokn_thanks)
+   Thanks;
    Dracokn_Sys.NL;
 
    --  Ada -> 汇编

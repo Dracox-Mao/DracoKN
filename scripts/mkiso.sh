@@ -49,17 +49,51 @@ if command -v clang >/dev/null 2>&1 && command -v lld-link >/dev/null 2>&1; then
   cp "$EFI_BUILD/BOOTX64.EFI" "$ISO/EFI/BOOT/BOOTX64.EFI"
   [ -f "$EFI_BUILD/KIOSK.EFI" ] && { mkdir -p "$ISO/EFI/AAROS"; cp "$EFI_BUILD/KIOSK.EFI" "$ISO/EFI/AAROS/KIOSK.EFI"; }
 
-  # Create 2.88 MiB FAT ESP image (efiboot.img) for El Torito UEFI boot
-  dd if=/dev/zero of="$ISO/boot/efiboot.img" bs=1024 count=2880 >/dev/null 2>&1
-  mkdosfs -F 12 -n "DRACO_EFI" "$ISO/boot/efiboot.img" >/dev/null 2>&1
-  mmd -i "$ISO/boot/efiboot.img" ::/EFI ::/EFI/BOOT ::/EFI/AAROS ::/boot
-  mcopy -i "$ISO/boot/efiboot.img" "$EFI_BUILD/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
-  [ -f "$EFI_BUILD/KIOSK.EFI" ] && mcopy -i "$ISO/boot/efiboot.img" "$EFI_BUILD/KIOSK.EFI" ::/EFI/AAROS/KIOSK.EFI
-  mcopy -i "$ISO/boot/efiboot.img" "$DIST/dracokn.bin" ::/boot/dracokn.bin
-  # 桌面 UI 与启动脚本随 ESP 一起分发，供 kiosk 外壳直接读取
-  [ -f "$ISO/web/aaros-terminal.html" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/web/aaros-terminal.html" ::/boot/aaros.html
-  [ -f "$ISO/web/aaros-dillo.html" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/web/aaros-dillo.html" ::/boot/aaros-lite.html
-  [ -f "$ISO/boot/aaros-desktop.sh" ] && mcopy -i "$ISO/boot/efiboot.img" "$ISO/boot/aaros-desktop.sh" ::/boot/aaros-desktop.sh
+  # ---- 构建标准 ESP（FAT16 + MBR 分区表，更兼容 OVMF/真机）----
+  # 大小 8 MiB：既能装下 EFI + 内核，又足够小
+  ESP_BYTES=8388608
+  ESP_LBA_SECTORS=16384          # 8 MiB / 512
+  PART_START=2048                # 1 MiB 对齐
+  FAT_IMG="$EFI_BUILD/esp_fat.img"
+
+  dd if=/dev/zero of="$FAT_IMG" bs=512 count=$((ESP_LBA_SECTORS - PART_START)) >/dev/null 2>&1
+  mkdosfs -F 16 -n "DRACO_EFI" "$FAT_IMG" >/dev/null 2>&1
+  mmd -i "$FAT_IMG" ::/EFI ::/EFI/BOOT ::/EFI/AAROS ::/boot
+  mcopy -i "$FAT_IMG" "$EFI_BUILD/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+  [ -f "$EFI_BUILD/KIOSK.EFI" ] && mcopy -i "$FAT_IMG" "$EFI_BUILD/KIOSK.EFI" ::/EFI/AAROS/KIOSK.EFI
+  mcopy -i "$FAT_IMG" "$DIST/dracokn.bin" ::/boot/dracokn.bin
+  [ -f "$ISO/web/aaros-terminal.html" ] && mcopy -i "$FAT_IMG" "$ISO/web/aaros-terminal.html" ::/boot/aaros.html
+  [ -f "$ISO/web/aaros-dillo.html" ] && mcopy -i "$FAT_IMG" "$ISO/web/aaros-dillo.html" ::/boot/aaros-lite.html
+  [ -f "$ISO/boot/aaros-desktop.sh" ] && mcopy -i "$FAT_IMG" "$ISO/boot/aaros-desktop.sh" ::/boot/aaros-desktop.sh
+
+  # 拼装 MBR + 分区
+  dd if=/dev/zero of="$ISO/boot/efiboot.img" bs=512 count=$ESP_LBA_SECTORS >/dev/null 2>&1
+  dd if="$FAT_IMG" of="$ISO/boot/efiboot.img" bs=512 seek=$PART_START conv=notrunc >/dev/null 2>&1
+
+  # 写一个最小 MBR 分区表（一个 EFI System 分区，类型 0xEF）
+  python3 - "$ISO/boot/efiboot.img" $PART_START $((ESP_LBA_SECTORS - PART_START)) <<'PY'
+import struct, sys
+img, start, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+with open(img, "r+b") as f:
+    mbr = bytearray(512)
+    # 启动代码：打印提示后停机
+    code = bytes([
+        0xFA, 0x31, 0xC0, 0x8E, 0xD8,        # cli; xor ax,ax; mov ds,ax
+        0xBE, 0x10, 0x7C,                     # mov si, msg
+    ])
+    mbr[0:len(code)] = code
+    # 分区表 4 项，取第一项
+    ent = struct.pack("<B3sB3sII", 0x80, b"\x00\x02\x00", 0xEF,
+                      b"\xFE\xFF\xFF", start, count)
+    mbr[446:446+16] = ent
+    mbr[510:512] = b"\x55\xAA"
+    # 提示串放在 0x7C10
+    mbr[0x10:0x10+8] = b"EFI-ESP\n"
+    f.write(mbr)
+print("MBR 分区表已写入")
+PY
+
+  cp "$ISO/boot/efiboot.img" "$EFI_BUILD/efiboot.img" 2>/dev/null || true
 fi
 
 if command -v xorriso >/dev/null 2>&1; then

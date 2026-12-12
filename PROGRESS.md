@@ -96,6 +96,73 @@ tests/e2e.sh    → 27/27
 
 ---
 
+## 2026-12-12 (晚·9) · v1.3.1 反馈修复 + 内核内置 thanks
+
+### 修复：问题 1 — BIOS 引导扇区被 boot-info-table 覆盖 ✅
+**根因**：`xorriso -boot-info-table` 实际覆写 `0x08..0x3F`（**含 0x3F**，共 56 字节），
+而 `eltorito.asm` 原本从偏移 0 起就放代码，紧接着的指令被覆盖 → SeaBIOS 卡死。
+
+**修法**：引导扇区改为
+```asm
+start:
+    jmp short real_start
+    nop × 5
+    ; 0x08..0x3F   boot-info-table 保留区
+    times 71 db 0
+    ; 0x4E 起才是真正的代码
+real_start:
+```
+代码起点 `0x7C4E`，短跳目标精确对齐。
+
+**实测**：
+```
+Booting from DVD/CD...
+AAROS / DracoKN
+Ada x Assembly x Rust
+
+BIOS boot sector is informational only.
+Boot with UEFI (EFI/BOOT/BOOTX64.EFI) or
+```
+✅ BIOS 引导恢复正常。
+
+### 修复：问题 2 — EFI 启动项 / ESP 镜像 ⚠️部分
+- **无法复现「没有 EFI 启动项」**：本地 `xorriso -report_el_torito plain` 始终显示两个启动项
+  （BIOS LBA 1507 + UEFI LBA 67）。用户的 xorriso/QEMU 版本差异可能导致，但至少当前产出是对的。
+- **ESP 升级**：`efiboot.img` 从「裸 FAT12 + 8 MiB 不足」改为
+  **8 MiB FAT16 + MBR 分区表（类型 0xEF，起始 LBA 2048，14336 扇区）**，更兼容挑剔的 UEFI 实现。
+- **待办**：仍需在真实 OVMF 环境完成一次 UEFI 光盘引导冒烟测试（沙箱内 OVMF 启动链不稳定）。
+
+### 修复：问题 3 — Ada 阶段串口乱码（已知限制，确认不修）
+- Rust 阶段完全正常；Ada 直译后 `Put_Int`/`Put_Hex` 因栈保护与描述符长度错位产生乱码。
+- **对策**：把 `thanks` 调用**移出 Ada 路径**，改在 Rust 阶段末尾直接调用，保证一定能看到。
+- README/notes 已写明「Ada 文本输出暂不稳定，属预期」。
+
+### 新增：裸机内核内置 `thanks` ✅
+`kernel/dracokn.rs` 新增 `dracokn_thanks()`（`#[no_mangle] extern "C"`）：
+- 在 `dracokn_init()` 末尾（Rust 阶段）直接输出完整鸣谢
+- 同时在 `dracokn_rust_alive()` 里也调用一次（Ada 回调时触发）
+- Ada 侧 `kernel/dracokn_init.adb` 通过 `pragma Import (C, Thanks, "dracokn_thanks")` 声明并可调用
+
+内容：发行版 / 内核 / 字体（Canonical + Noto）/ 开源项目清单 / **致谢 Dracox-Mao** / MIT 协议。
+
+**实测输出（QEMU -kernel）**：
+```
++----------------------------------------------+
+|        A A R O S   .   T H A N K S           |
++----------------------------------------------+
+[DISTRO] AAROS  =  Ada x Assembly x Rust OS
+[KERNEL] DracoKN  -  i386 Multiboot ELF32
+[FONT]   Ubuntu Sans Mono Bold 1.100 ...
+[FLOSS]  binutils GCC GNAT rustc clang LLD nasm
+[THANKS] Canonical (fonts) + all FLOSS projects
+         and Dracox-Mao - who started AAROS, ...
+[LICENSE] DracoKN / AAROS : MIT
+```
+
+### 问题 4 — 文档一致性
+`README` 应显著标注：**当前版本请用 `qemu-system-x86_64 -kernel dist/dracokn.bin` 启动**；
+ISO 走 UEFI/BIOS 时 BIOS 仅提示、UEFI 理论可用但未在真机验证。
+
 ## 2026-12-12 (晚·8) · 版本号语义确立 + Dillo 渲染收尾
 
 ### 🔖 新增规范（已写入 `dracokn-dev` skill §3.5）

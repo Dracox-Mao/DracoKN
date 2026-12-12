@@ -196,12 +196,54 @@ pub extern "C" fn dracokn_init(magic: u32, mbi: u32) {
 
     puts("[RUST] control -> Ada (asm trampoline)\n", MAGENTA);
     puts("----------------------------------------\n", WHITE);
+
+    // 内核内置鸣谢（放在 Rust 阶段，保证一定能看到）
+    dracokn_thanks();
+}
+
+// ---------------- 鸣谢 / THANKS ----------------
+// 内核内置的 `thanks`，Ada 侧可直接调用 dracokn_thanks() 打印。
+#[no_mangle]
+pub extern "C" fn dracokn_thanks() {
+    puts("\n", WHITE);
+    puts("+----------------------------------------------+\n", CYAN);
+    puts("|        A A R O S   .   T H A N K S           |\n", CYAN);
+    puts("+----------------------------------------------+\n", CYAN);
+
+    puts("[DISTRO] AAROS  =  ", GREEN);
+    puts("Ada x Assembly x Rust OS\n", YELLOW);
+    puts("         three languages, one small kernel\n", WHITE);
+
+    puts("[KERNEL] DracoKN  -  i386 Multiboot ELF32\n", GREEN);
+    puts("         Rust console + ASM trampoline + Ada logic\n", WHITE);
+
+    puts("[FONT]   Ubuntu Sans Mono Bold 1.100\n", GREEN);
+    puts("         (c) 2011,2022,2023 Canonical Ltd.\n", WHITE);
+    puts("         Ubuntu Font Licence 1.0\n", WHITE);
+    puts("         ubuntu.com/legal/font-licence\n", WHITE);
+    puts("         + Noto Sans CJK (SIL OFL 1.1)\n", WHITE);
+
+    puts("[FLOSS]  binutils GCC GNAT rustc clang LLD nasm\n", GREEN);
+    puts("         xorriso QEMU weston cage Dillo\n", WHITE);
+
+    puts("[THANKS] Canonical (fonts) + all FLOSS projects\n", GREEN);
+    puts("         and Dracox-Mao - who started AAROS,\n", YELLOW);
+    puts("         fought the boot process,\n", YELLOW);
+    puts("         and pushed it one more step\n", YELLOW);
+    puts("         in countless 'try again' nights.\n", YELLOW);
+
+    puts("[LICENSE] DracoKN / AAROS : MIT\n", GREEN);
+    puts("----------------------------------------------\n", WHITE);
+    puts("Open source is good. If it works, it works.\n", WHITE);
+    puts("github.com/Dracox-Mao/DracoKN\n", WHITE);
+    puts("\n", WHITE);
 }
 
 // ---------------- 供 Ada 回调 ----------------
 #[no_mangle]
 pub extern "C" fn dracokn_rust_alive() -> u32 {
     puts("[RUST] ~ called from Ada: rust still alive ~\n", CYAN);
+    dracokn_thanks();
     0xAA55AA55
 }
 
