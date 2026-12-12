@@ -2,6 +2,28 @@
 
 > 本文件由 `dracokn-dev` skill 维护，供跨模型交接时快速同步最新状态。
 
+## 2026-12-12 (晚·6) · 渲染攻坚 + thanks 扩充
+### 渲染实验（沙箱内全部实测）
+| 方案 | 结果 | 原因 |
+|---|---|---|
+| `cage` + `epiphany`（headless） | ❌ | 无 DRM render node，`Failed to find any DRM render node` |
+| `cage` + `weston` 同上 | ❌ | swapchain 分配失败，无实体输出 |
+| `weston --backend=headless-backend.so --shell=kiosk-shell.so` | ✅ 合成器起来了 | `wl-s` socket + output enabled，但须单独装 `weston-backend-headless` 与 `weston-shell-desktop` |
+| `grim` 截图 | ❌ | weston 不实现 `wlr-screencopy-unstable-v1` |
+| `weston-screenshooter` | ❌ | `width > 0` 断言失败（headless 输出无有效 buffer） |
+| `weston vnc-backend` | ❌ | Alpine 未提供 `vnc-backend.so`（只有 rdp） |
+| `epiphany` 在 weston 下 | ⚠️ | 进程起来但不出窗口，`XdpPortal` (xdg-desktop-portal) 缺失导致崩溃 |
+
+**结论**：沙箱（PRoot + 无 /dev/dri + 无 portal）本身不具备完整图形栈，WebKit 渲染无法在此验证。
+真机需要有 DRM 显示 + portal + dbus 的完整用户态 —— 即 **Linux 发行版 + WebKit**，而不是塞进裸机内核。
+
+### 新增文件
+- `tools/aaros-webview.c`：最小 GTK3 + WebKit2GTK 全屏外壳（48 行），可在有显示的 Linux 上直接编译作 kiosk 前端。
+
+### thanks 扩充
+`thanks` 现覆盖：发行版 / 内核 / **图形 (KIOSK.EFI, cage, weston kiosk-shell, WebKit)** /
+字体 (Ubuntu Sans Mono + Noto CJK) / **开源项目列表** / 工具链 / 致谢（含主人）/ 协议。
+
 ## 2026-12-12 (晚·5) · Kiosk 引导实验（真机 + 沙箱双验证）
 - **真机侧**：新增 `boot/efi/kiosk.c` → `KIOSK.EFI`（**6.0 KB，合法 PE32+**）。
   - dump GOP（`Graphics Output Protocol`）的 framebuffer，画深海背景 + 顶部条 + 5x7 点阵标题/提示符；
