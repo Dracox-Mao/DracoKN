@@ -436,6 +436,26 @@ PROGRESS.md 原文：「不崩了 → 删除 `x86ify.py`（481 行）及所有 V
 
 > 版本号不在代码里硬编码，`dra` 的 `2.0.0` 是**包管理器自身**版本，与发行版版本无关。
 
+### 2026-12-13 · 已推送 GitHub + v1.3.3 预发布 ✅
+
+| 项 | 结果 |
+|---|---|
+| main head | `1b1d7d074f89e4867fa6233422ecc81d0726f2bf`（140 个文件，目录结构已用 API tree 复核） |
+| Release | https://github.com/Dracox-Mao/DracoKN/releases/tag/v1.3.3 （prerelease） |
+| 附件 | `dracokn.bin` 791,832 B（sha256 `d1b8993a…`）、`DracoKN.iso` 35,581,952 B（sha256 `646f1922…`） |
+| 归档 | `docs/README-2026-12-13-window.md`、`docs/RELEASE-v1.3.3.md`、`docs/RELEASE-v1.3.3-prerelease.md`、`docs/CONCLUSION-20261213-x86-window.md` |
+
+**推送踩坑（下次直接用 API，不要再试 git push）**
+1. PRoot 下 `git` 一碰就 `invalid mode for object creation: copy`；`pygit2` 任何 `clone/fetch` 都会被
+   Minis 的 `l2s` shim 破坏 —— 生成 `refs/tags/.l2s.v1.0.0.lock0001` 这种非法引用，push 直接失败。
+2. `pygit2` 低层写对象（`odb.write(2, ...)` / `odb.write(1, ...)`）是可靠的；**唯一可行路线**：
+   本地 dulwich/pygit2 拼 commit → 用 **Git Data API**（`/git/trees` + `/git/commits` + `PATCH /git/refs/heads/main`）推。
+3. API 的坑：`/git/trees` 里 `mode` 必须给 `"100644"` / `"040000"` 这种完整字符串，目录项 `type` 必须
+   `"tree"`（写 `mode="040000", type="blob"` 会让 GitHub 返回 blob 400 字节的树字节流 —— 整个提交的目录全变成
+   坏 blob）。写坏了也不要慌：重新 `POST /git/trees` 全量构造，再 `POST /git/commits`（parent 指向坏提交）
+   + `PATCH refs` 覆盖即可自愈。
+4. 脚本留存：`/var/minis/workspace/sync/{fixtree2.py,pushrpc.py}`。
+
 ---
 
 ## 2026-12-12 (晚·12) · 仓库可发现性基建（Explore / Trending 索引）
