@@ -1,0 +1,14 @@
+#!/bin/sh
+# le — 定位命令
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init le
+[ "$#" -ge 1 ] || ds_die 64 "需要命令名"
+rc=1
+for c in "$@"; do
+    p="$(command -v "$c" 2>/dev/null || true)"
+    if [ -n "$p" ]; then echo "$p"; ds_emit locate "$c"; rc=0
+    else ds_emit missing "$c"; fi
+done
+exit $rc

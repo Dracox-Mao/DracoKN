@@ -1,0 +1,13 @@
+#!/bin/sh
+# hi — 排序
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init hi
+O=""; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in -n) O="$O -n"; shift;; -r) O="$O -r"; shift;; -u) O="$O -u"; shift;; -h|--help) echo "hi [-n] [-r] [-u] [file...]"; exit 0;; *) A="$A $1"; shift;; esac
+done
+set -- $A
+[ "$#" -eq 0 ] && { sort $O /dev/stdin; ds_emit sort stdin; exit 0; }
+for f in "$@"; do [ -f "$f" ] || ds_die 66 "不在: $f"; ds_emit sort "$f"; sort $O "$f"; done

@@ -1,0 +1,13 @@
+#!/bin/sh
+# en — 环境变量
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init en
+if [ "${1:-}" = "--json" ]; then
+    env | awk -F= '{ k=$1; $1=""; sub(/^=/,""); gsub(/"/,"\\\"");
+        printf "{\"k\":\"%s\",\"v\":\"%s\"}\n", k, $0 }'
+else
+    env | sort
+fi
+ds_emit env ""

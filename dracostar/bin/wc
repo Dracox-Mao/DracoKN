@@ -1,0 +1,26 @@
+#!/bin/sh
+# wc — 计数 (行 词 字节)
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init wc
+JSON=""; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in --json) JSON=1; shift;; -h|--help) echo "wc [--json] [file...]"; exit 0;; *) A="$A $1"; shift;; esac
+done
+set -- $A
+[ "$#" -eq 0 ] && set -- /dev/stdin
+tl=0; tw=0; tb=0
+for f in "$@"; do
+    [ -r "$f" ] || ds_die 66 "不可读: $f"
+    l=$(awk 'END{print NR}' < "$f")
+    w=$(awk '{n += NF} END{print n+0}' < "$f")
+    b=$(awk '{n += length($0) + 1} END{print n+0}' < "$f")
+    if [ -n "$JSON" ]; then
+        printf '{"file":"%s","lines":%s,"words":%s,"bytes":%s}\n' "$f" "$l" "$w" "$b"
+    else printf '%-8s %-8s %-8s %s\n' "$l" "$w" "$b" "$f"; fi
+    tl=$((tl+l)); tw=$((tw+w)); tb=$((tb+b))
+done
+ds_emit count "lines=$tl words=$tw bytes=$tb"
+[ "${1:-}" = /dev/stdin ] || { [ "$#" -gt 1 ] && [ -z "$JSON" ] && printf '%-8s %-8s %-8s 合计\n' "$tl" "$tw" "$tb"; }
+exit 0

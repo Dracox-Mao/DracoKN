@@ -1,0 +1,15 @@
+#!/bin/sh
+# pi — 分流 (输出同时写文件)
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init pi
+APPLY=""; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in --apply) APPLY="--apply"; shift;; -h|--help) echo "pi [--apply] file..."; exit 0;; *) A="$A $1"; shift;; esac
+done
+set -- $A
+[ "$#" -ge 1 ] || ds_die 64 "需要文件名"
+for f in "$@"; do ds_guard "写入 $f" "$APPLY"; done
+tee "$@"
+ds_emit pipe "$*"

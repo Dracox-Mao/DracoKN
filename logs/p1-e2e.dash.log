@@ -1,0 +1,6 @@
+
+[1m1. 基础信息[0m
+/tmp/pc-dash/dracostar/bin/dra: 12: /tmp/pc-dash/dracostar/bin/../lib/common.sh: Bad substitution
+  [31mFAIL[0m dra version (期望 [Draco Star (dra) 2.0.0] 实际 [])
+
+[1m2. 仓库与查询[0m

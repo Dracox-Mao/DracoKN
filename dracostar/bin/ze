@@ -1,0 +1,12 @@
+#!/bin/sh
+# ze — 字符替换
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ze
+DEL=0; S1=""; S2=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in -d) DEL=1; shift;; -h|--help) echo "ze [-d] SET1 [SET2]"; exit 0;; *) if [ -z "$S1" ]; then S1="$1"; else S2="$1"; fi; shift;; esac
+done
+[ -n "$S1" ] || ds_die 64 "缺 SET1"
+if [ "$DEL" = 1 ]; then tr -d "$S1"; ds_emit delete "$S1"; else tr "$S1" "${S2:-$S1}"; ds_emit replace "$S1>${S2:-$S1}"; fi

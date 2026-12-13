@@ -1,0 +1,32 @@
+#!/bin/sh
+# cy — 复制
+#   cy [-r] [--apply] src... dest
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init cy
+REC=""; APPLY=""; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -r|-R) REC="-R"; shift;;
+        --apply) APPLY="--apply"; shift;;
+        -h|--help) echo "cy [-r] [--apply] src... dest"; exit 0;;
+        *) A="$A $1"; shift;;
+    esac
+done
+set -- $A
+[ "$#" -ge 2 ] || ds_die 64 "需要 源... 与 目标"
+dest=""; for last; do :; done; dest="$last"
+srclist=""; n=0
+for s in "$@"; do
+    n=$((n+1)); [ "$n" -eq "$#" ] && break
+    srclist="$srclist $s"
+done
+for s in $srclist; do
+    [ -e "$s" ] || ds_die 66 "源不在: $s"
+    ds_guard "复制 $s -> $dest" "$APPLY"
+done
+for s in $srclist; do
+    cp $REC "$s" "$dest"
+    ds_emit copy "$s -> $dest"
+done

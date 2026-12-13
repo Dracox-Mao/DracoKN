@@ -1,0 +1,6 @@
+name=hello-editor
+version=1.2.0
+arch=i386
+description=DracoKN 文本编辑器
+files=bin/hello-editor
+sha256=53c178f70d96b85a49781d27bb638aaf8a2041a6a0b8f8254fe4b0ce657c56f6

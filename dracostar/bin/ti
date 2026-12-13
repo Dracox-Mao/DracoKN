@@ -1,0 +1,12 @@
+#!/bin/sh
+# ti — 时间
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ti
+case "${1:-}" in
+    --json) printf '{"epoch":%s,"iso":"%s","tz":"%s"}\n' "$(date +%s)" "$(date -Iseconds)" "$(date +%Z)";;
+    --epoch|+%s) date +%s;;
+    "") date; ds_emit time "$(date +%s)";;
+    *) date "$@";;
+esac

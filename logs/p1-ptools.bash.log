@@ -1,0 +1,7 @@
+
+[1m1. draco-echo / draco-printf[0m
+  [31mFAIL[0m echo 输出 (期望[hello] 实际[])
+  [31mFAIL[0m echo --json (期望[{"text":"a b","len":3}] 实际[])
+  [31mFAIL[0m printf %s (期望[abc] 实际[])
+
+[1m2. draco-touch / draco-mkdir / draco-ls[0m

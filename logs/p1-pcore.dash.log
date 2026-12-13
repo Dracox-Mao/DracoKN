@@ -1,0 +1,24 @@
+
+[1m1. 命名规则检查[0m
+  [32mok[0m   文件系 hy 存在
+  [32mok[0m   文件系 xi 存在
+  [32mok[0m   文件系 to 存在
+  [32mok[0m   文件系 cy 存在
+  [32mok[0m   文件系 so 存在
+  [32mok[0m   文件系 do 存在
+  [32mok[0m   文件系 yo 存在
+  [32mok[0m   文件系 ni 存在
+  [32mok[0m   文件系 fi 存在
+  [32mok[0m   文件系 mo 存在
+  [32mok[0m   文件系 ci 存在
+  [32mok[0m   文件系 wa 存在
+  [32mok[0m   文件系 le 存在
+  [32mok[0m   文件系 pe 存在
+  [32mok[0m   文件系 op 存在
+
+[1m2. eo / pf[0m
+  [32mok[0m   eo 输出
+  [32mok[0m   eo --json
+  [32mok[0m   pf %s
+
+[1m3. to / yo / hy[0m

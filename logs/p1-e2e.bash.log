@@ -1,0 +1,55 @@
+
+[1m1. 基础信息[0m
+  [32mok[0m   dra version
+
+[1m2. 仓库与查询[0m
+  [32mok[0m   search editor 命中
+  [32mok[0m   list --all 4 个包
+  [32mok[0m   count 已安装 0
+
+[1m3. 权限: 普通身份被拒绝[0m
+  [32mok[0m   普通身份 install 退出码 77
+
+[1m4. ruto 单次提权[0m
+  [32mok[0m   hello-editor 已安装
+  [32mok[0m   票据已回收
+
+[1m5. 依赖自动安装 + 拓扑[0m
+  [32mok[0m   fastfetch 被自动带上
+  [32mok[0m   deps-tree 两行
+  [32mok[0m   whatdepends 反向依赖
+
+[1m6. 文件清单 / owner[0m
+  [32mok[0m   files hello-editor
+  [32mok[0m   owner 反查
+  [32mok[0m   文件真实落盘
+
+[1m7. 完整性 check / fix[0m
+  [32mok[0m   缺文件被检出
+  [32mok[0m   fix 后文件恢复
+  [32mok[0m   why 记录依赖者
+
+[1m8. 卸载保护[0m
+  [32mok[0m   被依赖时拒绝卸载 (rc=1)
+  [32mok[0m   强制卸载成功
+
+[1m9. 升级[0m
+  [32mok[0m   dry-run 检出可升级
+  [32mok[0m   升级后版本 2.1.0
+
+[1m10. 包体 sha256 校验[0m
+  [32mok[0m   verify 通过
+  [32mok[0m   篡改被检出 (rc=1)
+
+[1m11. 本地包安装[0m
+  [32mok[0m   demo-local 已安装
+
+[1m12. 缓存与同步[0m
+  [32mok[0m   clean 后缓存空
+  [32mok[0m   sync 后重新拉取
+
+[1m13. 账本[0m
+  [32mok[0m   history 有条目
+  [32mok[0m   why (卸载后) 报告未安装
+
+[1m结果: 27 通过, 0 失败[0m

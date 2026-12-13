@@ -1,0 +1,50 @@
+#!/bin/sh
+# ba — 搜索文本
+#   ba [-i] [-v] [--json] pattern [file...]
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ba
+CI=0; INV=0; JSON=""; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -i) CI=1; shift;;
+        -v) INV=1; shift;;
+        --json) JSON=1; shift;;
+        -h|--help) echo "ba [-i] [-v] [--json] pattern [file...]"; exit 0;;
+        *) A="$A $1"; shift;;
+    esac
+done
+set -- $A
+[ "$#" -ge 1 ] || ds_die 64 "缺 pattern"
+pat="$1"; shift
+G=""; [ "$CI" = 1 ] && G="-i"; [ "$INV" = 1 ] && G="$G -v"
+ds_emit search "$pat"
+rc=1
+if [ "$#" -eq 0 ]; then
+    tmp="$(mktemp)"; cat > "$tmp"
+    out="$(grep $G -n -- "$pat" "$tmp" 2>/dev/null || true)"; rm -f "$tmp"
+    f="-"
+else
+    out=""
+    for f in "$@"; do
+        [ -f "$f" ] || ds_die 66 "不在: $f"
+        o="$(grep $G -n -- "$pat" "$f" 2>/dev/null || true)"
+        [ -n "$o" ] && out="$out$(printf '%s\n' "$o" | sed "s|^|$f:|")"$'\n'
+    done
+fi
+if [ -n "$out" ]; then
+    rc=0
+    if [ -n "$JSON" ]; then
+        printf '%s' "$out" | awk -F: '{
+            ln=$2; file=$1; $1=""; $2="";
+            sub(/^::?/,"");
+            gsub(/\\/,"\\\\"); gsub(/"/,"\\\"");
+            printf "{\"file\":\"%s\",\"line\":%s,\"text\":\"%s\"}\n", file, ln, $0
+        }'
+    else
+        printf '%s' "$out"
+    fi
+fi
+ds_emit finish "$pat" "$rc"
+exit $rc

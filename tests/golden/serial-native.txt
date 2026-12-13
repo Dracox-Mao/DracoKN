@@ -1,0 +1,77 @@
+  +--------------------------------------+
+  |  D r a c o K N   K e r n e l  v0.1   |
+  |  Ada  x  Rust  x  Assembly           |
+  +--------------------------------------+
+
+[RUST] init OK : serial(COM1 38400) + VGA(80x25)
+[RUST] multiboot magic = 0x2BADB002  (expect 0x2BADB002)
+[RUST] multiboot info  = 0x00009500
+[RUST] 12345 x 6789 = 83810205
+[RUST] squares 1..8 = 1 4 9 16 25 36 49 64
+[RUST] fibonacci: 0 1 1 2 3 5 8 13 21 34 
+[RUST] control -> Ada (asm trampoline)
+----------------------------------------
+
++----------------------------------------------+
+|        A A R O S   .   T H A N K S           |
++----------------------------------------------+
+[DISTRO] AAROS  =  Ada x Assembly x Rust OS
+         three languages, one small kernel
+[KERNEL] DracoKN  -  i386 Multiboot ELF32
+         Rust console + ASM trampoline + Ada logic
+[FONT]   Ubuntu Sans Mono Bold 1.100
+         (c) 2011,2022,2023 Canonical Ltd.
+         Ubuntu Font Licence 1.0
+         ubuntu.com/legal/font-licence
+         + Noto Sans CJK (SIL OFL 1.1)
+[FLOSS]  binutils GCC GNAT rustc clang LLD nasm
+         xorriso QEMU weston cage Dillo
+[THANKS] Canonical (fonts) + all FLOSS projects
+         and Dracox-Mao - who started AAROS,
+         fought the boot process,
+         and pushed it one more step
+         in countless 'try again' nights.
+[LICENSE] DracoKN / AAROS : MIT
+----------------------------------------------
+Open source is good. If it works, it works.
+github.com/Dracox-Mao/DracoKN
+
++--------------------------------------+
+|   D r a c o K N   K e r n e l        |
+|   Ada x Rust x Assembly  ::  v0.1    |
++--------------------------------------+
+
+[ADA]  Ada runtime online: primitives ready
+[RUST] ~ called from Ada: rust still alive ~
+[ADA]  Rust returned magic: AA55AA55
+
++----------------------------------------------+
+|        A A R O S   .   T H A N K S           |
++----------------------------------------------+
+[DISTRO] AAROS  =  Ada x Assembly x Rust OS
+         three languages, one small kernel
+[KERNEL] DracoKN  -  i386 Multiboot ELF32
+         Rust console + ASM trampoline + Ada logic
+[FONT]   Ubuntu Sans Mono Bold 1.100
+         (c) 2011,2022,2023 Canonical Ltd.
+         Ubuntu Font Licence 1.0
+         ubuntu.com/legal/font-licence
+         + Noto Sans CJK (SIL OFL 1.1)
+[FLOSS]  binutils GCC GNAT rustc clang LLD nasm
+         xorriso QEMU weston cage Dillo
+[THANKS] Canonical (fonts) + all FLOSS projects
+         and Dracox-Mao - who started AAROS,
+         fought the boot process,
+         and pushed it one more step
+         in countless 'try again' nights.
+[LICENSE] DracoKN / AAROS : MIT
+----------------------------------------------
+Open source is good. If it works, it works.
+github.com/Dracox-Mao/DracoKN
+
+
+[ADA]  ASM draco_mul32(123,456) = 56088
+[ADA]  primes below 50 = 15
+[ADA]  fibonacci(12) = 144
+
+[ADA]  DracoKN kernel demo finished, idling.

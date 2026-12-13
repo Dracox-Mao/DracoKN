@@ -1,0 +1,13 @@
+#!/bin/sh
+# ko — 取前 N 行
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init ko
+N=10; A=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in -n) N="$2"; shift 2;; -h|--help) echo "ko [-n N] [file]"; exit 0;; *) A="$A $1"; shift;; esac
+done
+set -- $A
+[ "$#" -eq 0 ] && { head -n "$N" /dev/stdin; exit 0; }
+for f in "$@"; do [ -f "$f" ] || ds_die 66 "不在: $f"; ds_emit read "$f"; head -n "$N" "$f"; done

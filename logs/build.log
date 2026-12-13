@@ -1,0 +1,32 @@
+
+==> [1] 汇编汇编器 (nasm): boot / io / kernel / libc / trampoline
+    ok: 5 个汇编目标文件 (原生模式, 不再编 ada_frame.s/VRF)
+
+==> [2] 编译 Rust 组件 (i686 bare-metal staticlib)
+    ok: 4.5M librust.a
+
+==> [3] 编译 Ada 组件 (模式: NATIVE=1)
+    ok: 5 个原生 Ada 目标文件 (gcc -m32, 无 VRF 无直译)
+
+==> [4] 链接内核 (i386 Multiboot, 加载基址 0x100000)
+ld: warning: /mnt/d/DracoKN-build/build/x86/kernel.o: missing .note.GNU-stack section implies executable stack
+ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
+    ok: 774K dracokn.bin
+      00100010 T _start
+      00100032 t _start.halt
+      00100190 T draco_ada_boot
+      001001b0 T draco_mul32
+      00122de0 T dracokn_boot_ada
+      00100d10 T dracokn_init
+
+==> [5] 构建 GRUB 可引导 ISO (最小 DracoKN 发行版)
+  ESP: FAT16  sectors/cluster=4 clusters=16384
+  ESP 校验: BOOTX64.EFI 可读 OK
+-rwxrwxrwx 1 root root 34M Dec 13 14:26 /mnt/d/DracoKN-build/dist/DracoKN.iso
+
+================ DracoKN 构建完成 ================
+total 36M
+-rwxrwxrwx 1 root root  34M Dec 13 14:26 DracoKN.iso
+-rwxrwxrwx 1 root root 774K Dec 13 14:25 dracokn.bin
+-rwxrwxrwx 1 root root 777K Dec 12 21:54 dracokn.bin.orig
+drwxrwxrwx 1 root root 4.0K Dec 13 14:25 iso

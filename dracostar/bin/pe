@@ -1,0 +1,11 @@
+#!/bin/sh
+# pe — 文件差异
+set -eu
+DS_ROOT="${DRACO_ROOT:-/var/minis/workspace/dracostar}"
+. "$(dirname "$0")/../lib/selene.sh"
+ds_init pe
+[ "$#" -eq 2 ] || ds_die 64 "需要两个文件"
+[ -f "$1" ] || ds_die 66 "不在: $1"
+[ -f "$2" ] || ds_die 66 "不在: $2"
+ds_emit diff "$1 $2"
+diff -u "$1" "$2" || true

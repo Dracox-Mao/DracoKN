@@ -1,0 +1,36 @@
+== fetch rustc-1.83.0-x86_64-unknown-linux-gnu.tar.xz size=72615092 ==
+   ok rustc-1.83.0-x86_64-unknown-linux-gnu.tar.xz (72615092 bytes, xz valid)
+== fetch rust-std-1.83.0-x86_64-unknown-linux-gnu.tar.xz size=27408648 ==
+   ok rust-std-1.83.0-x86_64-unknown-linux-gnu.tar.xz (27408648 bytes, xz valid)
+== fetch rust-std-1.83.0-i686-unknown-linux-gnu.tar.xz size=27814384 ==
+   ok rust-std-1.83.0-i686-unknown-linux-gnu.tar.xz (27814384 bytes, xz valid)
+== extract ==
+install: creating uninstall script at /opt/rust183/lib/rustlib/uninstall.sh
+install: installing component 'rustc'
+
+    rustc installed.
+
+install: creating uninstall script at /opt/rust183/lib/rustlib/uninstall.sh
+install: installing component 'rust-std-x86_64-unknown-linux-gnu'
+
+    rust std installed.
+
+install: creating uninstall script at /opt/rust183/lib/rustlib/uninstall.sh
+install: installing component 'rust-std-i686-unknown-linux-gnu'
+
+    rust std installed.
+
+== verify ==
+rustc 1.83.0 (90b35a623 2024-11-26)
+/opt/rust183/lib/rustlib/i686-unknown-linux-gnu/lib
+components
+etc
+i686-unknown-linux-gnu
+install.log
+manifest-rust-std-i686-unknown-linux-gnu
+manifest-rust-std-x86_64-unknown-linux-gnu
+manifest-rustc
+rust-installer-version
+uninstall.sh
+x86_64-unknown-linux-gnu
+MANUAL_RUST_DONE
