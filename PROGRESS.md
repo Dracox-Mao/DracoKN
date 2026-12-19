@@ -5,6 +5,58 @@
 
 ---
 
+## 2026-12-19 · 网卡驱动 + 键盘驱动(中文布局) + KIOSK HTML 桌面渲染 ✅
+
+> 沙箱内 `NATIVE=0` 全量构建 + QEMU 实跑验证；提交 `9827c77` / `6c697bd`。
+
+### 一、改动文件
+
+| 文件 | 内容 |
+|---|---|
+| `kernel/drivers/mod.rs` | `pub mod nic; pub mod kbd;` |
+| `kernel/drivers/nic.rs` | PCI 扫描 (`0xCF8/0xCFC`) → e1000/RTL8139/NE2000 识别；e1000 读 BAR0 `0x5400/0x5404` RAL/RAH 拿 MAC；ISA NE2000 `0x300` PROM 回退；导出 `draco_nic_init/present/id/name/read_mac` |
+| `kernel/drivers/kbd.rs` | PS/2 8042 扫描码 (Set 1) → ASCII，Shift/CapsLock/Ctrl+Space 中英切换，GBK 双字节中文布局表 (ni→你 等 32 条)；导出 `draco_kbd_init/poll/take/cn_mode` |
+| `kernel/dracokn.rs` | `#[path="drivers/mod.rs"] mod drivers;` + `print_nic_report()` / `print_kbd_report()`，在 thanks 前调用 |
+| `boot/efi/kiosk.c` | 重写为 HTML→文本骨架渲染器：读 `\boot\aaros.html` → 去 script/style/标签 → 8x8 点阵字模画 ASCII、CJK 方块占位 → GOP framebuffer 1280x800；修正 `EFI_BOOT_SERVICES` 结构（补 `LocateHandle`，`LocateHandleBuffer` 在偏移 `0x138`）、`SIMPLE_FILE_SYSTEM_PROTOCOL` 补 `Revision` 字段、`EFI_FILE_INFO` 缓冲 256B |
+| `boot/efi/desktop.c` | 修正 `EFI_BOOT_SERVICES` 偏移；`launch_desktop` 改为读 `\EFI\AAROS\KIOSK.EFI` 字节后 `LoadImage(SourceBuffer)` → `StartImage` |
+| `dist/dracokn.bin` | 808,004 B（沙箱 NATIVE=0 + 驱动） |
+| `dist/DracoKN.iso` | 35,602,432 B（含新 BOOTX64.EFI 6656B / KIOSK.EFI 8192B） |
+
+### 二、实测输出（QEMU `-kernel ds/dracokn.bin -serial stdio`）
+
+```
+[DRV] net: found vendor=0x00008086 device=0x0000100E
+[DRV] net: MAC 0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[DRV] kbd: 8042 ready (PS/2, Ctrl+Space = 中/英)
+[DRV] kbd: 中文布局示例 ni->你  hao->好
+```
+
+UEFI 链（OVMF + `dist/iso/boot/efiboot.img`）：
+
+```
+AAROS desktop found -> launching WebKit kiosk UI
+[desktop] launching AAROS kiosk UI
+[kiosk] framebuffer ready, press any key to exit
+```
+
+VNC 截图确认：1280x800 深蓝底、顶栏 `AAROS KIOSK - HTML RENDERER`、正文是
+`aaros-terminal.html` 剥出来的 HTML 文本骨架、底栏 `READY /./ * dra ins-desktop | rollback-desktop`。
+
+### 三、踩坑
+
+- `EFI_BOOT_SERVICES` 原结构缺 `LocateHandle` 槽 → `LocateHandleBuffer` 实际调到 `LocateDevicePath`，返回 `EFI_NOT_FOUND (0x8000000000000005)`。
+- `EFI_SIMPLE_FILE_SYSTEM_PROTOCOL` 首字段是 `Revision` (UINT64) 不是函数指针 —— 少了它会把 Revision 当函数调 → `#UD`。
+- `LoadImage` 的 `DevicePath` 不能传裸字符串，改传 `SourceBuffer` (ESP 读出来的 KIOSK.EFI 字节)。
+- `EFI_FILE_INFO.FileSize` 在偏移 8 (低 32 位) / 12 (高 32 位)，缓冲给 256B。
+
+### 四、下一步
+
+- `dra ins-desktop` 的 `desktop-runner` 接口对接到 `KIOSK.EFI`（当前 KIOSK 固定读 `\boot\aaros.html`）
+- `keyboard_loop()` 已写但尚未在 `dracokn_init` 后接入（需要先把控制权从 Ada 阶段拿回来）
+- `dist/dracokn.bin.orig-sandbox-vrf` 是回归对照组，保留
+
+---
+
 ## 2026-12-13 · 沙箱同步：交接包落地 + 原生内核在 AArch64 沙箱内复验 ✅
 
 > 交接来源：主人上传 `shared-ece64655.zip`（Windows 侧 x86 窗口交付包 + GitHub main 全量源码）。

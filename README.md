@@ -28,6 +28,25 @@
 > - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
 > - 📋 详见 `PROGRESS.md` 的「2026-12-13 · x86 真机窗口」章节。
 
+## 🧩 Drivers & UEFI Desktop (2026-12-19)
+
+- **NIC driver** (`kernel/drivers/nic.rs`): PCI `0xCF8/0xCFC` scan → e1000 / RTL8139 / NE2000;
+  reads MAC from e1000 BAR0 `0x5400/0x5404` (QEMU `-net` shows `52:54:00:12:34:56`).
+- **Keyboard driver** (`kernel/drivers/kbd.rs`): PS/2 8042 scancode Set 1, Shift/CapsLock,
+  `Ctrl+Space` 中/英 toggle, GBK 中文布局表 (32 entries).
+- **UEFI KIOSK** (`boot/efi/kiosk.c`): reads `\boot\aaros.html` from the ESP, strips
+  script/style/tags, draws 8x8 bitmap text (CJK as blocks) into the GOP framebuffer.
+- `boot/efi/desktop.c` loads `\EFI\AAROS\KIOSK.EFI` from a memory buffer (SourceBuffer).
+
+Serial output sample:
+
+```
+[DRV] net: found vendor=0x00008086 device=0x0000100E
+[DRV] net: MAC 0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[DRV] kbd: 8042 ready (PS/2, Ctrl+Space = 中/英)
+[DRV] kbd: 中文布局示例 ni->你  hao->好
+```
+
 ## 📖 Overview
 
 **DracoKN** is the 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) powering **AAROS** (*Ada × Assembly × Rust OS*), an experimental minimal bootable distribution (`DracoKN.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
