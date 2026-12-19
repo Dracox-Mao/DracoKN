@@ -26,6 +26,9 @@
 > - 🔬 **故障已定位**：SDK 附带旧版（VRF 直译）在真机可稳定复现
 >   `ptr::write_volatile` panic + 串口二进制乱码，位置精确落在 `call draco_ada_boot` 之后。
 > - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
+> - 🛠️ **2026-12-19 回归修复**：沙箱（无 `gcc -m32`）请用 `NATIVE=2` —— 下载 i386 `gcc-gnat` 的 `gnat1`、
+>   `qemu-i386 gnat1` 直接产出 i386 汇编（`scripts/i386gnat/`），等价于 NATIVE=1。`NATIVE=0`（x86ify/VRF）
+>   在 GCC 14 下不可用：trampoline 是 NATIVE=1 薄壳、缺 `%edi` VRF 基址 → 直译代码写乱地址 → Ada panic。
 > - 📋 详见 `PROGRESS.md` 的「2026-12-13 · x86 真机窗口」章节。
 
 ## 🧩 Drivers & UEFI Desktop (2026-12-19)
