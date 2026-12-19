@@ -1,0 +1,91 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00003 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Secondary,Master,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00003 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Secondary,Master,0x0)
+DracoKN UEFI Bootloader (x86_64 -> ELF64 Long Mode)
+Kernel loaded (ELF64). Staying in Long Mode...
+  +--------------------------------------+
+  |  D r a c o K N   K e r n e l  v0.1   |
+  |  Ada  x  Rust  x  Assembly           |
+  +--------------------------------------+
+
+[RUST] init OK : serial(COM1 38400) + VGA(80x25)
+[RUST] multiboot magic = 0xAA64AA64  (expect 0x2BADB002)
+[RUST] multiboot info  = 0x00007000
+[RUST] 12345 x 6789 = 83810205
+[RUST] squares 1..8 = 1 4 9 16 25 36 49 64
+[RUST] fibonacci: 0 1 1 2 3 5 8 13 21 34 
+[RUST] control -> Ada (asm trampoline)
+----------------------------------------
+
+[DRV] net: probe ...
+[DRV] net: found vendor=0x00008086 device=0x0000100E
+[DRV] net: MAC 0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[DRV] kbd: 8042 ready (PS/2, Ctrl+Space = 中/英)
+[DRV] kbd: 中文布局示例 ni->��  hao->��
+
++----------------------------------------------+
+|        A A R O S   .   T H A N K S           |
++----------------------------------------------+
+[DISTRO] AAROS  =  Ada x Assembly x Rust OS
+         three languages, one small kernel
+[KERNEL] DracoKN  -  i386 Multiboot ELF32
+         Rust console + ASM trampoline + Ada logic
+[FONT]   Ubuntu Sans Mono Bold 1.100
+         (c) 2011,2022,2023 Canonical Ltd.
+         Ubuntu Font Licence 1.0
+         ubuntu.com/legal/font-licence
+         + Noto Sans CJK (SIL OFL 1.1)
+[FLOSS]  binutils GCC GNAT rustc clang LLD nasm
+         xorriso QEMU weston cage Dillo
+[THANKS] Canonical (fonts) + all FLOSS projects
+         and Dracox-Mao - who started AAROS,
+         fought the boot process,
+         and pushed it one more step
+         in countless 'try again' nights.
+[LICENSE] DracoKN / AAROS : MIT
+----------------------------------------------
+Open source is good. If it works, it works.
+github.com/Dracox-Mao/DracoKN
+
++--------------------------------------+
+|   D r a c o K N   K e r n e l        |
+|   Ada x Rust x Assembly  ::  v0.1    |
++--------------------------------------+
+
+[ADA]  Ada runtime online: primitives ready
+[RUST] ~ called from Ada: rust still alive ~
+[ADA]  Rust returned magic: AA55AA55
+
+[ADA]  ASM draco_mul32(123,456) = 56088
+[ADA]  primes below 50 = 15
+[ADA]  fibonacci(12) = 144
+
+[ADA]  DracoKN kernel demo finished, handing control to HTML panel.
+[BOOT64] Ada returned, entering HTML control panel
+
+[HTMLCTL] boot-info magic=0xAA640001 FB=0x80000000 1280x800
+[HTMLCTL] parsed 10 data-cmd controls from aaros-control.html
+ 1....
+ 2.version
+ 3.nic
+ 4.calc
+ 5.time
+ 6.kbd
+ 7.mem
+ 8.thanks
+ 9.clear
+ 10.help
+[HTMLCTL] exec: [...]
+[ERR] unknown command
+[HTMLCTL] exec: [version]
+[KERNEL] DracoKN v0.1  x86-64 Long Mode  (Ada x Rust x ASM)
+[HTMLCTL] exec: [nic]
+[NIC] vendor=0x00008086 device=0x0000100E
+[NIC] MAC 52:54:00:12:34:56
+[HTMLCTL] exec: [calc]
+[CALC] 12345 x 6789 = 83810205
+[HTMLCTL] exec: [time]
+[RTC] 0D:12:38
+[HTMLCTL] exec: [kbd]
+[KBD] 8042 PS/2 ready, CN mode=0
+[HTMLCTL] exec: [clear]
+qemu-system-x86_64: terminating on signal 15 from pid 6593 (timeout)

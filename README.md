@@ -50,9 +50,28 @@ Serial output sample:
 [DRV] kbd: 中文布局示例 ni->你  hao->好
 ```
 
+## 🚀 v1.4.0 — x86-64 Long Mode + HTML control surface (2026-12-19)
+
+- **64-bit kernel (`x64/`)**: ELF64 at `0x100000`, entered directly from UEFI while still in
+  Long Mode (`x64/bootx64_64.c` loads `\boot\dracokn64.bin`, no mode switch).
+  Rust (`no_std`, `x86_64-unknown-none`) → Ada (native x86-64 GNAT) → Assembly (System V AMD64 ABI).
+- **HTML → kernel command bus** (`kernel/htmlctl.rs`): the bootloader reads
+  `\boot\aaros-control.html` before `ExitBootServices`, hands GOP framebuffer + HTML buffer to the
+  kernel via `DRACO_BOOT_INFO`; the kernel parses `data-cmd` / `data-label` declarations, paints a
+  1280×800 control panel on the GOP framebuffer, and dispatches commands (`version`, `nic`, `calc`,
+  `time`, `kbd`, `mem`, `thanks`, `clear`, `help`, `halt`) from PS/2 or serial input.
+  HTML is a **declarative** control surface (no executable code); the kernel is the trusted executor.
+- **Build**: `make all64` (`sh x64/build64.sh` + `sh x64/mkiso64.sh`). In the Alpine aarch64 sandbox
+  `build64.sh` auto-selects `NATIVE=2`: an x86_64 `gnat1` runs under `qemu-x86_64`
+  (`scripts/x64gnat/get-x64gnat.sh` installs it) and Rust uses the `x86_64-unknown-none` sysroot.
+- **ISO**: `dist/DracoKN64.iso` is BIOS + UEFI dual-boot (El Torito banner + `efiboot.img`),
+  and also ships the 32-bit legacy kernel at `boot/dracokn32.bin`.
+- **Verified in QEMU/OVMF**: Ada stage output (`AA55AA55` / `56088` / `15` / `144`), 10 `data-cmd`
+  controls parsed, `version`/`nic`/`calc`/`time`/`kbd`/`mem` executed, 0 panics.
+
 ## 📖 Overview
 
-**DracoKN** is the 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) powering **AAROS** (*Ada × Assembly × Rust OS*), an experimental minimal bootable distribution (`DracoKN.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
+**DracoKN** is the 32-bit i386 Multiboot bare-metal kernel (`load address: 0x00100000`) powering **AAROS** (*Ada × Assembly × Rust OS*), an experimental minimal bootable distribution (`DracoKN.iso`). Since v1.4.0 the mainline kernel also runs in **x86-64 Long Mode** (`dist/dracokn64.bin`, `dist/DracoKN64.iso`). Rather than relying on a single systems language, DracoKN orchestrates **Assembly**, **Rust (`no_std`)**, and **Ada** in a sequential relay boot flow—outputting diagnostics to both the **80×25 16-color VGA text console** and **COM1 16550 UART serial port** (plus QEMU/Bochs `0xE9` debug port).
 
 Beyond being a polyglot kernel experiment, DracoKN solves a unique toolchain constraint: building an x86-32 Ada kernel inside an **Alpine Linux AArch64** sandbox where the native `gcc-gnat` compiler only targets AArch64. To bridge this gap, DracoKN introduces `x86ify.py` and a **Virtual Register File (VRF)** execution model that statically translates GNAT-emitted AArch64 assembly into runnable x86-32 machine code.
 
@@ -198,9 +217,27 @@ MIT License
 > - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
 > - 📋 详见 `PROGRESS.md`「2026-12-13 · x86 真机窗口」章节。
 
+## 🚀 v1.4.0 — x86-64 Long Mode + HTML 控制面（2026-12-19）
+
+- **64 位内核（`x64/`）**：ELF64，加载基址 `0x100000`，由 UEFI 引导器在 Long Mode 下直接跳入
+  （`x64/bootx64_64.c` 加载 `\boot\dracokn64.bin`，不切模式）。
+  Rust（`no_std`，`x86_64-unknown-none`）→ Ada（原生 x86-64 GNAT）→ 汇编（System V AMD64 ABI）。
+- **HTML → 内核命令总线（`kernel/htmlctl.rs`）**：引导器在 `ExitBootServices` 前读入
+  `\boot\aaros-control.html`，经 `DRACO_BOOT_INFO` 把 GOP framebuffer + HTML 缓冲区交给内核；
+  内核解析 `data-cmd` / `data-label` 声明式控件，在 GOP framebuffer 上画 1280×800 控制面板，
+  并把 PS/2 / 串口输入分发到内核命令（`version`、`nic`、`calc`、`time`、`kbd`、`mem`、`thanks`、
+  `clear`、`help`、`halt`）。HTML 是**声明式**控制面（不含可执行代码），内核是可信执行端。
+- **构建**：`make all64`（`sh x64/build64.sh` + `sh x64/mkiso64.sh`）。Alpine aarch64 沙箱里
+  `build64.sh` 自动选 `NATIVE=2`：x86_64 版 `gnat1` 经 `qemu-x86_64` 运行
+  （`scripts/x64gnat/get-x64gnat.sh` 负责安装），Rust 用 `x86_64-unknown-none` sysroot。
+- **ISO**：`dist/DracoKN64.iso` 为 BIOS + UEFI 双引导（El Torito 提示扇区 + `efiboot.img`），
+  并附带 32 位 legacy 内核 `boot/dracokn32.bin`。
+- **QEMU/OVMF 实测**：Ada 阶段输出（`AA55AA55` / `56088` / `15` / `144`）、10 个 `data-cmd`
+  控件解析、`version`/`nic`/`calc`/`time`/`kbd`/`mem` 执行，0 panic。
+
 ## 📖 项目概述
 
-**DracoKN** 是实验性三语言操作系统发行版 **AAROS**（*Ada × Assembly × Rust OS*，以纪念这三种语言协同构建）的 32 位 i386 Multiboot 裸机内核（加载基址 `0x00100000`），并附带可引导发行版镜像（`DracoKN.iso`）。与传统的单语言内核不同，DracoKN 让 **汇编（Assembly）**、**Rust（`no_std`）** 与 **Ada 2012** 在启动阶段接力协作，将运行状态同步输出到 **80×25 16 色 VGA 文本控制台**、**COM1（16550 UART）串口** 以及 QEMU/Bochs `0xE9` 调试端口。
+**DracoKN** 是实验性三语言操作系统发行版 **AAROS**（*Ada × Assembly × Rust OS*，以纪念这三种语言协同构建）的 32 位 i386 Multiboot 裸机内核（加载基址 `0x00100000`），并附带可引导发行版镜像（`DracoKN.iso`）。v1.4.0 起主线内核同时提供 **x86-64 Long Mode** 版本（`dist/dracokn64.bin`、`dist/DracoKN64.iso`）。与传统的单语言内核不同，DracoKN 让 **汇编（Assembly）**、**Rust（`no_std`）** 与 **Ada 2012** 在启动阶段接力协作，将运行状态同步输出到 **80×25 16 色 VGA 文本控制台**、**COM1（16550 UART）串口** 以及 QEMU/Bochs `0xE9` 调试端口。
 
 v1.3.2 及更早版本在无 x86 GNAT 的 **Alpine Linux AArch64** 沙箱中构建，为此实现了静态汇编直译器 `scripts/x86ify.py` 与 **虚拟寄存器文件（VRF）** 执行模型。2026-12-13 的真机验证证明该直译层正是 Ada 阶段崩溃的根源，**v1.3.3 起默认改用原生 `gcc -m32` 编译 Ada，VRF 路径仅作为 `NATIVE=0` 的回退选项保留**。
 

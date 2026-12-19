@@ -25,3 +25,11 @@ tools/** linguist-documentation
 boot/efi/** linguist-documentation
 # 一次性翻译工具（Python）
 scripts/x86ify.py linguist-documentation
+
+# 64 位迁移层：x64/ 为引导层 C 与汇编，与 boot/efi 同口径
+x64/** linguist-documentation
+# 可重建的 64 位中间产物不进仓库
+x64/obj/ export-ignore
+x64/build/ export-ignore
+build/ export-ignore
+dist/iso/ export-ignore

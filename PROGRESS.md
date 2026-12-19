@@ -5,6 +5,47 @@
 
 ---
 
+## 2026-12-20 · v1.4.0 验证 + 修复 + 发布（64 位 Long Mode + HTML 控制面）✅
+
+> 输入：上传归档 `shared-822c9a63.gz`（= `DracoKN-64bit`，含 x64/ 迁移 + htmlctl）。
+> 结论：验证发现 5 个问题 → 全部修复 → QEMU/OVMF 实测通过 → 发布 **v1.4.0**。
+
+### 一、上传包验证（发现的问题）
+
+| # | 问题 | 证据 | 修复 |
+|---|---|---|---|
+| 1 | **64 位沙箱不可复现构建**：`x64/build64.sh` 用 `--target x86_64-unknown-linux-gnu`（沙箱没装该 rust-std）、`gcc` 直编 Ada（aarch64 沙箱只出 AArch64 目标） | 运行即 `can't find crate for core` / `EM: 183` 错 | `x64/build64.sh` 重写：自动探测 `NATIVE=1/2`；`NATIVE=2` 用 **x86_64 的 gnat1 经 `qemu-x86_64`**（`scripts/x64gnat/get-x64gnat.sh`）+ Rust **`x86_64-unknown-none`** sysroot。两次构建 md5 一致 |
+| 2 | **64 位 ISO 只有 UEFI 引导**（缺 BIOS El Torito）→ 与 v1.3.x 双引导约定不符 | `report_el_torito` 只有 UEFI 一条；SeaBIOS 报 `Could not read from CDROM (code 0009)` | `x64/mkiso64.sh` 加 `boot/eltorito.img` BIOS 入口 + 附 `boot/dracokn32.bin`；现在 BIOS 出 AAROS 横幅、UEFI 正常进内核 |
+| 3 | **HTML 控制面的 `thanks` 命令是死的**：`dracokn_init` 启动时已打印并置 `THANKS_PRINTED=true`，`htmlctl` 再调 `dracokn_thanks()` 直接 return | QEMU 串口 `exec: [thanks]` 后无输出 | `dracokn.rs` 拆出 `dracokn_thanks_force()`（不看守卫）→ `htmlctl` 用它；实测重打 25 行鸣谢 |
+| 4 | **64 位内核文字仍是 32 位口径**：`(expect 0x2BADB002)`、`[KERNEL] … i386 Multiboot ELF32` | QEMU 串口 | `cfg!(target_pointer_width="64")` 分支：64 位打 `0xAA64AA64` 与 `x86-64 Long Mode ELF64`（32 位 golden 不变） |
+| 5 | **32 位 golden 回归**：`dracokn_init.adb` 把 `loop null` 改成返回、文案改 `handing control to HTML panel` → `tests/golden/serial-native.txt` 仍写 `idling.` | `check-serial.sh` FAIL | 更新 golden 末行；`NATIVE=2` 重建 32 位 → **OK: 58 行一致** |
+
+其它：`.gitattributes` 加 `x64/** linguist-documentation` 与 build/obj/dist-iso export-ignore；`Makefile` 的 `run64` OVMF 路径可 `OVMF_CODE/OVMF_VARS` 覆盖；`pack.sh` 排除 `dist/iso` 并带上三份 HTML 报告；README 中英各加 v1.4.0 段。
+
+### 二、修复后实测（QEMU 8.2 + OVMF）
+
+- **64 位内核**：`dist/dracokn64.bin` 981,080 B（ELF64, entry 0x100000, `_start64`/`dracokn_init`/`draco_ada_boot`/`htmlctl_main` 齐）
+- **UEFI 启动**：`BOOTX64.EFI → ELF64 Long Mode → Rust → Ada（AA55AA55 / 56088 / 15 / 144）→ [BOOT64] → HTMLCTL`
+- **HTML 控制面**：`parsed 10 data-cmd controls`；`nic` → e1000 `52:54:00:12:34:56`；`version`/`calc`/`time`/`kbd`/`mem`/`thanks` 全部有输出；0 panic
+- **BIOS 启动**：El Torito 横幅正常
+- **32 位**：`NATIVE=2` 重建，`check-serial.sh` **OK 58 行**；`DracoKN.iso` 双引导回归（UEFI → KIOSK framebuffer ready；BIOS 横幅）
+- **构建确定性**：`sh x64/build64.sh` 两次 → 同一 md5；32 位两次 → 同一 md5
+
+### 三、发布
+
+- GitHub `main` 原本 **没有** x64/、htmlctl、aaros-control、DracoKN64 文件（只有 32 位）。本次把整个 64 位工作推送上去
+- 发布 **v1.4.0**（正式版，把 12-12 的预热 prerelease 转为正式）：资产 `dracokn64.bin`、`DracoKN64.iso`（BIOS+UEFI 双引导，**无 KIOSK.EFI / 无 /web** → 符合 `.0 = 纯 CLI`）
+- 32 位 `DracoKN.iso`（带 KIOSK/web）不在 v1.4.0 资产里，保留在 v1.3.5
+
+### 四、踩坑 / 备注
+
+- 沙箱 `x86_64-unknown-linux-gnu` rust-std 装不上（rustup 下载超时）→ 用自带的 `x86_64-unknown-none`（裸机无 std，反而更合适）
+- x86_64 gnat1 依赖 5 个 x86_64 so（isl/mpc/mpfr/gmp/zlib）**+ x86_64 的 musl**；不能混用 i386 包里的（会 Exec format error）
+- 沙箱没有 `file` 命令 → `apk add file`（mkiso64.sh 要 `file -b` 打印 EFI 格式）
+- `htmlctl` 的 `mem` 命令从固定地址 `0x7000` 读 BootInfo（bootloader 就是往那放的），换 mbi 地址要同步改
+
+---
+
 ## 2026-12-19 (P0 回归修复) · Ada 阶段 panic 回归 → 修复 ✅
 
 > Bug 报告（v1.3.3 之后的驱动更新引入 Ada panic）：**确认属实**。

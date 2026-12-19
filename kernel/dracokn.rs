@@ -15,6 +15,10 @@ use core::panic::PanicInfo;
 #[path = "drivers/mod.rs"]
 mod drivers;
 
+// HTML 控制面板 / 内核命令总线 (由 boot64.asm 在 Ada 链路后调用)
+#[path = "htmlctl.rs"]
+mod htmlctl;
+
 // ---------------- x86 端口 I/O ----------------
 #[inline(always)]
 unsafe fn outb(port: u16, val: u8) {
@@ -164,7 +168,11 @@ pub extern "C" fn dracokn_init(magic: u32, mbi: u32) {
     puts("[RUST] init OK : serial(COM1 38400) + VGA(80x25)\n", GREEN);
     puts("[RUST] multiboot magic = ", GREEN);
     put_hex(magic, CYAN);
-    puts("  (expect 0x2BADB002)\n", GREEN);
+    if cfg!(target_pointer_width = "64") {
+        puts("  (expect 0xAA64AA64)\n", GREEN);
+    } else {
+        puts("  (expect 0x2BADB002)\n", GREEN);
+    }
     puts("[RUST] multiboot info  = ", GREEN);
     put_hex(mbi, CYAN);
     puts("\n", GREEN);
@@ -218,6 +226,16 @@ pub extern "C" fn dracokn_thanks() {
         if THANKS_PRINTED { return; }
         THANKS_PRINTED = true;
     }
+    dracokn_thanks_body();
+}
+
+/// 交互式重打鸣谢 (HTML 控制面的 thanks 命令用): 不看 THANKS_PRINTED
+#[no_mangle]
+pub extern "C" fn dracokn_thanks_force() {
+    dracokn_thanks_body();
+}
+
+fn dracokn_thanks_body() {
     puts("\n", WHITE);
     puts("+----------------------------------------------+\n", CYAN);
     puts("|        A A R O S   .   T H A N K S           |\n", CYAN);
@@ -227,7 +245,11 @@ pub extern "C" fn dracokn_thanks() {
     puts("Ada x Assembly x Rust OS\n", YELLOW);
     puts("         three languages, one small kernel\n", WHITE);
 
-    puts("[KERNEL] DracoKN  -  i386 Multiboot ELF32\n", GREEN);
+    if cfg!(target_pointer_width = "64") {
+        puts("[KERNEL] DracoKN  -  x86-64 Long Mode ELF64\n", GREEN);
+    } else {
+        puts("[KERNEL] DracoKN  -  i386 Multiboot ELF32\n", GREEN);
+    }
     puts("         Rust console + ASM trampoline + Ada logic\n", WHITE);
 
     puts("[FONT]   Ubuntu Sans Mono Bold 1.100\n", GREEN);

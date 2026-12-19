@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AAROS Control Surface</title>
+<!--
+  AAROS / DracoKN HTML Control Surface
+  ---------------------------------------------------------------
+  This file is NOT rendered by a browser. It is read by the
+  DracoKN kernel at boot (via UEFI SimpleFileSystem -> boot-info)
+  and parsed as a DECLARATIVE control panel.
+
+  Each <a data-cmd="..." data-label="..."> declares ONE kernel
+  control. The kernel parses data-cmd / data-label, paints the
+  buttons onto the GOP framebuffer, and dispatches the data-cmd
+  to a native kernel command when the user selects it.
+
+  HTML = declarative control surface (no executable code).
+  Kernel = trusted executor. This is the HTML -> kernel bridge.
+
+  Available kernel commands (must match htmlctl.rs run_cmd):
+    version  nic  calc  time  kbd  mem  clear  thanks  help  halt
+-->
+<style>
+  body { background:#050a12; color:#c8e8f4; font-family:monospace; }
+  .hint { color:#5d8199; }
+</style>
+</head>
+<body>
+<h1>AAROS Control Surface</h1>
+<p class="hint">Each button below is a kernel command. Select with W/S or number keys, run with ENTER.</p>
+
+<nav id="controls">
+  <a href="#version" data-cmd="version" data-label="Kernel Version">1. Kernel Version</a>
+  <a href="#nic"     data-cmd="nic"     data-label="Scan NIC / MAC">2. Scan NIC / MAC</a>
+  <a href="#calc"    data-cmd="calc"    data-label="Compute 12345x6789">3. Compute 12345x6789</a>
+  <a href="#time"    data-cmd="time"    data-label="Read CMOS Clock">4. Read CMOS Clock</a>
+  <a href="#kbd"     data-cmd="kbd"     data-label="PS/2 Keyboard Status">5. PS/2 Keyboard Status</a>
+  <a href="#mem"     data-cmd="mem"     data-label="Framebuffer / Memory">6. Framebuffer / Memory</a>
+  <a href="#thanks"  data-cmd="thanks"  data-label="Show AAROS Credits">7. Show AAROS Credits</a>
+  <a href="#clear"   data-cmd="clear"   data-label="Repaint Screen">8. Repaint Screen</a>
+  <a href="#help"    data-cmd="help"    data-label="List Commands">9. List Commands</a>
+</nav>
+
+<p class="hint">Actions are executed inside the kernel, not by JavaScript.</p>
+</body>
+</html>

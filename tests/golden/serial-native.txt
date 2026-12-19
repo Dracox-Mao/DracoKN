@@ -55,4 +55,4 @@ github.com/Dracox-Mao/DracoKN
 [ADA]  primes below 50 = 15
 [ADA]  fibonacci(12) = 144
 
-[ADA]  DracoKN kernel demo finished, idling.
+[ADA]  DracoKN kernel demo finished, handing control to HTML panel.
