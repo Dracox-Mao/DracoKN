@@ -5,6 +5,67 @@
 
 ---
 
+## 2026-12-19 (P0 回归修复) · Ada 阶段 panic 回归 → 修复 ✅
+
+> Bug 报告（v1.3.3 之后的驱动更新引入 Ada panic）：**确认属实**。
+> 根因不是驱动代码，而是**沙箱 NATIVE=0 (x86ify/VRF) 路径本身就坏**。
+
+### 复现（本机 QEMU 实测）
+
+| 内核 | 8 秒输出 | 可打印 | PANIC | unsafe precondition | 重启 |
+|---|---:|---:|---:|---:|---:|
+| v1.3.3 release binary | 3,264 B | 99.9% | 0 | 0 | 0 |
+| 9827c77 / 6c697bd 的 `dist/dracokn.bin` | 3.3 MB | 1.8% | 3+ | 6+ | 15 |
+| **v1.3.2 源码在沙箱重新 NATIVE=0 构建** | 6.0 MB | 1.9% | 6 | 12 | 30 |
+
+第三行是关键：把 **v1.3.2 的源码**（没有驱动、没有 KIOSK）原样在沙箱里 NATIVE=0 构建，同样panic。
+→ 说明是 **x86ify/VRF 直译路径 + 当前 GCC 14 (alpine aarch64) 不兼容**，
+  v1.3.3 release 没崩是因为它用的是 **x86 窗口的 NATIVE=1 (`gcc -m32` 原生)** 构建。
+
+### 根因
+
+- NATIVE=1 的 `boot/ada_trampoline.asm` 是一个薄壳（不设 `%edi` VRF），只适用于原生 i386 Ada。
+- NATIVE=0 的 x86ify 直译代码期望 `%edi` = `draco_vreg_area`（VRF 基址），
+  必须用 v1.3.2 -era 的 **VRF trampoline**（`sub esp,0x200; mov edi,esp; ... vstack_top`）。
+- 当前仓库的 trampoline 已被改成 NATIVE=1 版，NATIVE=0 路径进 Ada 时 `%edi` 是垃圾
+  → 直译代码往随机地址读写 → 串口乱码 → 重启。
+
+### 修复：NATIVE=2（沙箱内原生 i386 Ada）
+
+沙箱的 `gcc-gnat` 只有 aarch64，但 i586 的 `gcc-gnat` apk 可以直接下载，
+用 `qemu-i386` 跑 `gnat1` 就能产出**真正的 i386 汇编**（与 `gcc -m32` 等价）：
+
+- `scripts/i386gnat/get-i386gnat.sh` — 下载 i386 gcc+gnat+musl+依赖 apk 到 `$X86GNAT_ROOT`
+- `scripts/i386gnat/i386gnat.sh` — `qemu-i386 gnat1` 编译 5 个 Ada 单元 → `*.s`
+- `scripts/build.sh` 新增 **`NATIVE=2`** 分支：i386gnat → clang as → 链接（无 frame.o），与 NATIVE=1 同样链路
+
+```sh
+sh scripts/i386gnat/get-i386gnat.sh                       # 一次性装 i386 gnat 工具链
+NATIVE=2 RUSTC=/root/.rustup/toolchains/1.83.0-aarch64-unknown-linux-musl/bin/rustc sh scripts/build.sh
+sh scripts/check-serial.sh tests/golden/serial-native.txt 8
+```
+
+### 修复后实测
+
+| 检查 | 结果 |
+|---|---|
+| `check-serial.sh` | **OK: 58 行与 golden 完全一致** |
+| 8 秒串口输出 | 2,550 B / 98.7% 可打印 / PANIC 0 / unsafe 0 |
+| `-net none` / `-m 128` / `-smp 2` | 全部 0 PANIC |
+| 重复构建 | 两次 md5 相同 `278392153027af4e8ee26a5e9d649782` |
+| UEFI 链 (OVMF) | `BOOTX64 → KIOSK → framebuffer ready` 仍通过 |
+| 驱动输出 | e1000 MAC `52:54:00:12:34:56`、kbd 8042 正常 |
+
+### 其他
+
+- `tests/golden/serial-native.txt` 已更新为新输出（含 `[DRV]` 五条线；`THANKS_PRINTED`
+  让 Rust 阶段的 thanks 只打一次，Ada 阶段不再重复）
+- `boot/ada_trampoline.asm` 保持 NATIVE=1 版（薄壳）；NATIVE=0 如要恢复使用需换回
+  v1.3.2 的 VRF 版 trampoline（文件在 git 历史 `v1.3.2:boot/ada_trampoline.asm`）
+- 结论：**沙箱内请用 `NATIVE=2`**。NATIVE=0 在 GCC 14 下不可用（VRF 直译脆弱）
+
+---
+
 ## 2026-12-19 · 网卡驱动 + 键盘驱动(中文布局) + KIOSK HTML 桌面渲染 ✅
 
 > 沙箱内 `NATIVE=0` 全量构建 + QEMU 实跑验证；提交 `9827c77` / `6c697bd`。

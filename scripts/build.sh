@@ -79,7 +79,23 @@ echo "    ok: $(ls -lh "$OBJ/librust.a" | awk '{print $5}') librust.a"
 step "编译 Ada 组件 (模式: NATIVE=$NATIVE)"
 cp "$ROOT"/kernel/*.ads "$ROOT"/kernel/*.adb "$OBJ/ada/" 2>/dev/null || true
 
-if [ "$NATIVE" = "1" ]; then
+if [ "$NATIVE" = "2" ]; then
+  # NATIVE=2: 沙箱内没有 gcc -m32, 但可以用 i386 的 gnat1 经 qemu-i386 跑
+  #   → 直接产出 i386 汇编, 完全绕开 x86ify/VRF (与 NATIVE=1 等价的结果)
+  #   需要先跑 scripts/i386gnat/get-i386gnat.sh 装好 i386 gnat 工具链
+  #   (X86GNAT_ROOT 默认 /tmp/x86tool/root)
+  sh "$ROOT/scripts/i386gnat/i386gnat.sh" "$OBJ/x86" \
+      "$OBJ/ada/dracokn_main.adb" "$OBJ/ada/dracokn_boot.adb" \
+      "$OBJ/ada/dracokn_init.adb" "$OBJ/ada/dracokn_sys.adb" \
+      "$OBJ/ada/dracokn_serial.adb"
+  for u in dracokn_main dracokn_boot dracokn_init dracokn_sys dracokn_serial; do
+      $CC_CLANG "$OBJ/x86/$u.s" -o "$OBJ/x86/$u.o"
+  done
+  $OBJCOPY --redefine-sym _ada_dracokn_boot=dracokn_boot_ada \
+           "$OBJ/x86/dracokn_boot.o" "$OBJ/x86/dracokn_boot_ada.o"
+  rm -f "$OBJ/x86/dracokn_boot.o"
+  echo "    ok: 5 个原生 i386 Ada 目标文件 (i386 gnat1 via qemu-i386, 无 VRF)"
+elif [ "$NATIVE" = "1" ]; then
   # P0 1.2: 原生 gcc -m32 直接编译 Ada -> i386 ELF 对象, 不再经过 x86ify.py
   #   -fno-stack-protector : 消除 __stack_chk_guard/Fail 变量 (P0 实验要求干净)
   #   -fcf-protection=none : 避免 Ubuntu gcc 默认 CET 注记噪音
@@ -115,7 +131,7 @@ fi
 
 # ------------------------------------------------------------
 step "链接内核 (i386 Multiboot, 加载基址 0x100000)"
-if [ "$NATIVE" = "1" ]; then
+if [ "$NATIVE" = "1" ] || [ "$NATIVE" = "2" ]; then
   FRAME_OBJ=""
 else
   FRAME_OBJ="$OBJ/x86/frame.o"
