@@ -12,6 +12,9 @@
 
 use core::panic::PanicInfo;
 
+#[path = "drivers/mod.rs"]
+mod drivers;
+
 // ---------------- x86 端口 I/O ----------------
 #[inline(always)]
 unsafe fn outb(port: u16, val: u8) {
@@ -197,6 +200,9 @@ pub extern "C" fn dracokn_init(magic: u32, mbi: u32) {
     puts("[RUST] control -> Ada (asm trampoline)\n", MAGENTA);
     puts("----------------------------------------\n", WHITE);
 
+    print_nic_report();
+    print_kbd_report();
+
     // 内核内置鸣谢（放在 Rust 阶段，保证一定能看到）
     dracokn_thanks();
 }
@@ -244,6 +250,65 @@ pub extern "C" fn dracokn_thanks() {
     puts("Open source is good. If it works, it works.\n", WHITE);
     puts("github.com/Dracox-Mao/DracoKN\n", WHITE);
     puts("\n", WHITE);
+}
+
+// ---------------- 驱动层: 网卡 + 键盘 ----------------
+fn print_nic_report() {
+    puts("\n[DRV] net: probe ...\n", CYAN);
+    let r = drivers::nic::draco_nic_init();
+    if r == 0 {
+        puts("[DRV] net: no NIC found (NE2000/e1000/RTL8139)\n", YELLOW);
+        return;
+    }
+    let id = drivers::nic::draco_nic_id();
+    let vendor = ((id >> 16) & 0xFFFF) as u16;
+    let device = (id & 0xFFFF) as u16;
+    puts("[DRV] net: found vendor=", GREEN);
+    put_hex(vendor as u32, CYAN);
+    puts(" device=", GREEN);
+    put_hex(device as u32, CYAN);
+    puts("\n", GREEN);
+    let mut mac = [0u8; 6];
+    drivers::nic::draco_nic_read_mac(mac.as_mut_ptr());
+    puts("[DRV] net: MAC ", GREEN);
+    let mut i = 0;
+    while i < 6 {
+        put_hex(mac[i] as u32, YELLOW);
+        if i < 5 { puts(":", GREEN); }
+        i += 1;
+    }
+    puts("\n", GREEN);
+}
+
+fn print_kbd_report() {
+    drivers::kbd::draco_kbd_init();
+    puts("[DRV] kbd: 8042 ready (PS/2, Ctrl+Space = 中/英)\n", GREEN);
+    puts("[DRV] kbd: 中文布局示例 ni->", GREEN);
+    let mut c = [0u8; 4];
+    // 模拟: 直接从映射表取 "ni" -> 你 (GBK C4E3)
+    c[0] = 0xC4; c[1] = 0xE3;
+    emit(c[0], YELLOW);
+    emit(c[1], YELLOW);
+    puts("  hao->", GREEN);
+    emit(0xBA, YELLOW); emit(0xC3, YELLOW);
+    puts("\n", GREEN);
+}
+
+/// 交互小循环: 读键盘, 把字符打到串口; 用于演示键盘驱动
+pub fn keyboard_loop() -> ! {
+    let mut buf = [0u8; 8];
+    loop {
+        let n = drivers::kbd::draco_kbd_poll();
+        if n != 0 {
+            let l = drivers::kbd::draco_kbd_take(buf.as_mut_ptr()) as usize;
+            let mut i = 0;
+            while i < l {
+                emit(buf[i], YELLOW);
+                i += 1;
+            }
+        }
+        unsafe { core::arch::asm!("hlt") }
+    }
 }
 
 // ---------------- 供 Ada 回调 ----------------

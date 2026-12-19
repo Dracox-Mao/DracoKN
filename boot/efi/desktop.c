@@ -41,12 +41,21 @@ typedef struct {
     EFI_STATUS (EFIAPI *HandleProtocol)(EFI_HANDLE, EFI_GUID *, void **);
     void *Reserved;
     void *RegisterProtocolNotify;
-    EFI_STATUS (EFIAPI *LocateHandleBuffer)(int, EFI_GUID *, void *, UINTN *, EFI_HANDLE **);
-    void *LocateDevicePath; void *InstallConfigurationTable;
+    void *LocateHandle;
+    void *LocateDevicePath;
+    void *InstallConfigurationTable;
     EFI_STATUS (EFIAPI *LoadImage)(uint8_t, EFI_HANDLE, void *, void *, UINTN, EFI_HANDLE *);
     EFI_STATUS (EFIAPI *StartImage)(EFI_HANDLE, UINTN *, CHAR16 **);
     void *Exit; void *UnloadImage;
     EFI_STATUS (EFIAPI *ExitBootServices)(EFI_HANDLE, UINTN);
+    void *GetNextMonotonicCount; void *Stall; void *SetWatchdogTimer;
+    void *ConnectController; void *DisconnectController;
+    void *OpenProtocol; void *CloseProtocol; void *OpenProtocolInformation;
+    void *ProtocolsPerHandle;
+    EFI_STATUS (EFIAPI *LocateHandleBuffer)(int, EFI_GUID *, void *, UINTN *, EFI_HANDLE **);
+    void *LocateProtocol;
+    void *InstallMultipleProtocolInterfaces; void *UninstallMultipleProtocolInterfaces;
+    void *CalculateCrc32; void *CopyMem; void *SetMem; void *CreateEventEx;
 } EFI_BOOT_SERVICES;
 
 typedef struct {
@@ -102,35 +111,75 @@ char *efi_utf16_to_ascii(const EFI_FILE_PROTOCOL *fp) {
  *   2) 若不存在，则查找 \EFI\BOOT\WEBKIT.EFI / WPE.EFI
  *   3) 都没有则返回 EFI_NOT_FOUND，让 bootx64.c 回落到传统内核启动
  */
+static EFI_GUID SIMPLE_FS_GUID = {0x964e5b22, 0x6459, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
+
+typedef struct {
+    uint64_t Revision;
+    EFI_STATUS (EFIAPI *OpenVolume)(void *, EFI_FILE_PROTOCOL **);
+} SIMPLE_FS_HDR;
+
+/* 从 ESP 读整个文件到新分配的 buffer; 返回 buffer, *size 输出长度, 失败 NULL */
+static void *read_file_bytes(EFI_SYSTEM_TABLE *st, EFI_BOOT_SERVICES *bs, const CHAR16 *path, UINTN *size) {
+    EFI_HANDLE *h = NULL; UINTN n = 0;
+    if (bs->LocateHandleBuffer(2, &SIMPLE_FS_GUID, NULL, &n, &h) != EFI_SUCCESS || n == 0)
+        return NULL;
+    for (UINTN i = 0; i < n; i++) {
+        SIMPLE_FS_HDR *sfs = NULL;
+        if (bs->HandleProtocol(h[i], &SIMPLE_FS_GUID, (void **)&sfs) != EFI_SUCCESS || !sfs) continue;
+        EFI_FILE_PROTOCOL *root = NULL;
+        if (sfs->OpenVolume(sfs, &root) != EFI_SUCCESS || !root) continue;
+        /* 尝试打开: 输入 path 形如 "\\EFI\\AAROS\\KIOSK.EFI" */
+        EFI_FILE_PROTOCOL *f = NULL;
+        if (root->Open(root, &f, path, 1, 0) != EFI_SUCCESS || !f) continue;
+        uint8_t fi[256]; UINTN sz = sizeof(fi);
+        if (f->GetInfo(f, &FILE_INFO_GUID, &sz, fi) != EFI_SUCCESS) { f->Close(f); continue; }
+        UINTN fsz = (UINTN)(*(uint64_t *)(fi + 8));
+        void *buf = NULL;
+        if (bs->AllocatePool(2, fsz, &buf) != EFI_SUCCESS || !buf) { f->Close(f); continue; }
+        UINTN got = fsz;
+        EFI_STATUS r = f->Read(f, &got, buf);
+        f->Close(f);
+        if (r != EFI_SUCCESS) { bs->FreePool(buf); continue; }
+        *size = got;
+        return buf;
+    }
+    return NULL;
+}
+
+/*
+ * 启动 kiosk 前端:
+ *   从 ESP 读 \EFI\AAROS\KIOSK.EFI (或 \EFI\BOOT\KIOSK.EFI) 的字节,
+ *   用 LoadImage(SourceBuffer) 加载, StartImage 运行。
+ *   找不到/失败 → 返回, 让 bootx64.c 回落传统内核 (CLI)。
+ */
 void launch_desktop(EFI_SYSTEM_TABLE *st, EFI_BOOT_SERVICES *bs,
                     EFI_HANDLE ImageHandle, const char *html_path) {
     static const CHAR16 *candidates[] = {
         L"\\EFI\\AAROS\\KIOSK.EFI",
         L"\\EFI\\BOOT\\KIOSK.EFI",
-        L"\\EFI\\BOOT\\WPE.EFI",
         NULL
     };
-
-    EFI_LOADED_IMAGE_PROTOCOL *loaded = NULL;
-    if (bs->HandleProtocol(ImageHandle, &LOADED_IMAGE_GUID, (void **)&loaded) != EFI_SUCCESS) {
-        kputs(st, L"[desktop] no LoadedImageProtocol\r\n");
-        return;
-    }
+    (void)html_path;
+    (void)ImageHandle;
 
     for (int i = 0; candidates[i]; i++) {
+        UINTN sz = 0;
+        void *buf = read_file_bytes(st, bs, candidates[i], &sz);
+        if (!buf) continue;
         EFI_HANDLE child = NULL;
-        EFI_STATUS s = bs->LoadImage(0 /* BootPolicy */, loaded->DeviceHandle,
-                                     NULL, (void *)candidates[i], 0, &child);
+        EFI_STATUS s = bs->LoadImage(0 /* BootPolicy */, ImageHandle,
+                                     NULL, buf, sz, &child);
         if (s == EFI_SUCCESS) {
-            kputs(st, L"[desktop] launching kiosk web UI\r\n");
+            kputs(st, L"[desktop] launching AAROS kiosk UI\r\n");
             UINTN exit_size = 0;
             CHAR16 *exit_data = NULL;
             bs->StartImage(child, &exit_size, &exit_data);
             kputs(st, L"[desktop] kiosk exited, falling back to kernel\r\n");
+            bs->FreePool(buf);
             return;
         }
+        bs->FreePool(buf);
     }
 
     kputs(st, L"[desktop] no kiosk image found, falling back to CLI kernel\r\n");
-    (void)html_path;
 }
