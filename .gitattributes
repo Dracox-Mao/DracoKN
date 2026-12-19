@@ -6,3 +6,22 @@
 *.efi  binary
 *.png  binary
 *.ttf  binary
+
+# ------------------------------------------------------------
+# 语言统计口径：核心三语言（Ada / Assembly / Rust）之外的文件
+# 不计入 GitHub 语言占比中的「其他」部分。
+# 依据：https://github.com/github-linguist/linguist/blob/main/docs/overrides.md
+# ------------------------------------------------------------
+# web 终端页面：实验性 HTML/CSS/JS 演示，不算核心源码
+web/** linguist-documentation
+# dracostar：随内核分发的 shell 套件，只做支持脚本
+dracostar/** linguist-documentation
+# 构建与测试脚本
+scripts/** linguist-documentation
+tests/** linguist-documentation
+logs/** linguist-documentation
+# 工具与 UEFI 引导器的 C 代码
+tools/** linguist-documentation
+boot/efi/** linguist-documentation
+# 一次性翻译工具（Python）
+scripts/x86ify.py linguist-documentation
