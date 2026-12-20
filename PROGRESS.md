@@ -5,6 +5,107 @@
 
 ---
 
+## 2026-12-20 (晚) · v1.4.1 — 带桌面的 ISO（32 位 + 64 位）+ 美化 HTML 桌面 + KIOSK 用思源黑体中文字形 ✅
+
+> 状态：**已完工并发布 v1.4.1（prerelease / experimental，`.1 = 嵌套 GUI 实验版`）**。
+> 由 Workbuddy 交付 `dracokn-html-font-package` 后合入，并补上 **64 位 ISO 的 KIOSK 集成**。
+
+### 🔀 Workbuddy 交付（`shared-74634e05.gz` / `dracokn-html-font-package`）合入内容
+
+| 文件 | Workbuddy 带的改动 |
+|---|---|
+| `boot/efi/kiosk.c` | 修 2 个遗留：① `[kiosk] framebuffer ready` 的 ConOut 输出**移到绘制之前**（不再盖画面）；② 右栏改 `Draco Star 2.0.0`（不再被裁） |
+| `boot/efi/kiosk_cjk.h` | 字库 **151 → 6863 字**（ASCII + **GB2312 常用汉字 6763** + UI 文案），~942 KB |
+| `tools/gen_kiosk_cjk.py` | 加 `gb2312_hanzi()`（区位码解码生成 6763 字）、`--level full|core`、`find_font()` 多路径查找 + `KIOSK_CJK_FONT` 覆盖 |
+| `web/*`、`scripts/build_terminal.py` | 与工作区一致（未改） |
+| `preview-desktop.png` | 浏览器端桌面预览（1440×900） |
+
+### 🚀 本轮新增：64 位 ISO 也有桌面（KIOSK）
+
+> 主人提醒：主线已迁 64 位，带桌面的 ISO 不能只在 32 位。
+
+- `x64/bootx64_64.c`：`EFI_BOOT_SERVICES` 补 `LoadImage/StartImage` 原型；新增 `try_launch_kiosk()` —
+  在 ESP 上找 `\EFI\AAROS\KIOSK.EFI`（或 `\EFI\BOOT\KIOSK.EFI`）→ `LoadImage(SourceBuffer)` → `StartImage`；
+  KIOSK 退出/不存在 → **回落 ELF64 内核**（原有流程不动）
+- `x64/mkiso64.sh`：编译 `KIOSK.EFI` → ESP 的 `/EFI/AAROS/KIOSK.EFI`；把 `web/aaros-terminal.html`
+  作为 `/boot/aaros.html` 放进 ESP（KIOSK 读它）；ESP 加 `/EFI/AAROS` 目录
+- `boot/efi/kiosk.c`：补 `SIMPLE_INPUT_PROTOCOL`，等待循环改为 `ReadKeyStroke` 轮询 —
+  **按任意键退出 KIOSK** → bootloader 接着走内核
+
+### ✅ 验证（QEMU/OVMF，1280×800）
+
+- **64 位 ISO**：`BOOTX64.EFI → [desktop] launching … KIOSK.EFI → [kiosk] framebuffer ready`（桌面截图：思源黑体中文清晰，无叠字、无裁切）
+  → 按 `x` → `[desktop] kiosk exited, falling back to ELF64 kernel` → `DracoKN v0.1 x86-64 Long Mode` → `Ada/Rust/ASM` 全通 → `HTMLCTL parsed 10 data-cmd`，**0 panic**
+- **32 位 ISO**：`KIOSK.EFI` → 按 `x` → 回落 32 位内核（`RUST init OK` → Ada 演示 → `handing control to HTML panel`）
+- `check-serial.sh`：**OK 58 行**（`dist/dracokn.bin` md5 `0a7dbab9…`）
+- `dist/DracoKN64.iso` 35,747,840 B（BIOS+UEFI 双引导；ESP 含 BOOTX64.EFI 6656 / KIOSK.EFI 270336 / dracokn64.bin 981080 / aaros-control.html / aaros.html 339995）
+- `dist/DracoKN.iso` 35,915,776 B（32 位，BIOS+UEFI，KIOSK）
+- ISO 内 `KIOSK.EFI` md5 与 `x64/build/efi/KIOSK.EFI` 一致（`012dbd01…`）
+
+### 一、这一轮做了什么
+
+| 文件 | 改动 |
+|---|---|
+| `web/index.html` | 全新「桌面」外壳：顶部面板（logo/标题/菜单 终端·内核·包·星座/架构 pill/身份 pill/时钟）、带信号灯的窗口标题栏、侧边卡片（系统/快捷/状态条）、底部 Dock；`<pre id="kiosk" style="display:none">` 给 KIOSK 读的干净首屏文本 |
+| `web/style.css` | 重写：深海极光主题 v2（`#stars` 星空 canvas、网格遮罩、vignette、玻璃拟态卡片、圆角荧光边框、pill 徽章、进度条式 meter） |
+| `web/app.js` | 新增 `initClock()`（顶栏时钟）、`initStars()`（canvas 星空 + 天龙座连线，30fps）、`initMenus()`（顶栏菜单可点，跑 `dracokn`/`dra list --all`/`ky`）；`renderPrompt()` 同步顶栏身份 pill 与标签页标题；重写 `boot()`：新 ASCII 框 banner（**纯 ASCII 保证等宽对齐**）+ 20 格进度条 `[boot] ████ ✔ 100%`；启动完 `term.scrollTop=0` |
+| `scripts/build_terminal.py` | **新增**：把 `index.html + style.css + app.js + fonts/UbuntuSansMono-Bold.ttf(base64)` 合成单文件 `web/aaros-terminal.html`（= ISO 里的 `\boot\aaros.html`，KIOSK 读它）→ 改完 web 源文件后跑一次 `python3 scripts/build_terminal.py` |
+| `boot/efi/kiosk.c` | **大改**：从「顶部条+纯文本」变成完整桌面 —— 渐变背景 + 星点（LCG 伪随机）+ 天龙座连线；顶部面板；圆角+发光窗体（标题栏/信号灯/路径）；右侧三张卡片（系统/快捷/状态条）；底部 Dock；中文 UI 标签。新增 UI 原语：`vgrad`、`round_rect`、`round_frame`、`glow_rect`、`dot`、`draw_stars`、`draw_draco`、`isqrt_`。**删除**旧 8x8 `FONT8`/`put_ascii`；`draw_text` 改为 UTF-8 解码 → 查表画 16x16 思源黑体点阵；`text_width()` 量宽 |
+| `boot/efi/kiosk_cjk.h` | **新增（自动生成）**：151 个字形 = ASCII 0x20..0x7E + KIOSK 文案 CJK。16x16 点阵，**`uint16_t KIOSK_CJK_BIT[N][16]`**（每行 16 bit，bit15=最左），`KIOSK_CJK_CP[]` 升序码点表（二分查找）。来源：`NotoSansCJK-Regular.ttc` index 2 = **Noto Sans CJK SC（思源黑体）**，SIL OFL 1.1，© 2014-2021 Adobe |
+| `tools/gen_kiosk_cjk.py` | **新增**：Pillow 从思源黑体栅格化生成上面的头文件（`--extra` 可加字）。自动收集 `kiosk.c` 字符串字面量 + `web/index.html` 的 `<pre id="kiosk">` 里的字符 |
+| `boot/efi/kiosk.c` `extract_kiosk_pre()` | 新增：优先读 HTML 里 `<pre id="kiosk" ...>` 原文（保留换行，跳过注释里的同名示例）；找不到才回落 `html_to_lines` |
+| `web/aaros-terminal.html` | 由 build_terminal.py 重新合成（339 KB） |
+
+### 二、踩坑（重要）
+
+- **`0x80 >> c` 在 Python 里 c≥8 时是 0** → 16 列只有左 8 列有 bit → 字形只剩左半。
+  必须用 **`0x8000 >> c`** 并让 C 侧用 `uint16_t` 行。这就是「字形像被切一半」的根因。
+- **KIOSK 的 `extract_kiosk_pre` 第一版匹配 `<pre id="kiosk">`（无属性）** → 实际是
+  `<pre id="kiosk" style="display:none">` → 匹配失败回落到 html_to_lines → 满屏 JS 噪音。
+  已改为匹配 `<pre id="kiosk"` 前缀并跳到 `>`，且**跳过 `<!-- ... -->` 注释**（注释里有同名示例文字）。
+- 浏览器会**缓存 `app.js`**（`minis://` 资源也缓存）→ 调试时给 `<script src="app.js?v=N">` 加 query 破缓存；现在 index.html 里是 `app.js?v=5`。
+- **等宽字体里 `═ ║ ┌ ┐ ╭` 等框线字符是「歧义宽」**（east-asian-width=A）→ 在无 CJK fallback 时宽度不稳、框歪。**banner 用纯 ASCII `+ - |` 才对齐**。
+- 思源黑体 15px 字形最大宽 15px，放进 16x16 框里刚好；Pillow 渲染时要按 `textbbox` 居中：
+  `x=(16-w)//2-bb[0]`, `y=(16-h)//2-bb[1]`。
+- KIOSK 是裸机 UEFI，**没有 libm** → 圆角用整数 `isqrt_()`，别用 `__builtin_sqrt`。
+- 屏幕截图：QEMU `-monitor stdio` 下 `screendump /tmp/x.ppm`，Pillow 转 PNG。OVMF 启动到 KIOSK 大概 15–16s，sleep 16 再 dump 才稳。
+
+### 三、验证状态
+
+| 项 | 结果 |
+|---|---|
+| `clang -target x86_64-unknown-windows ... kiosk.c` | 通过（2 条既有 warning：`struct SIMPLE_FS_HDR` 声明可见性） |
+| `sh scripts/mkiso.sh` | 通过，`dist/DracoKN.iso` ~35.7 MB（BIOS+UEFI 双引导） |
+| QEMU+OVMF 启动 → KIOSK 桌面 | **中文显示正常（思源黑体点阵）**：终端/内核/包/星座、系统/发行版/架构/包管理、快捷/状态/就绪 都清晰可读；正文是 `<pre id="kiosk">` 的干净首屏（15 行） |
+| 浏览器看 `web/index.html` | 新桌面（顶栏/星空/玻璃卡片/进度条/banner）已截图确认 |
+| `web/aaros-terminal.html` 单文件 | 已由脚本重建（与 index.html 同款） |
+
+### 四、收尾清单（✅ = 已解决）
+
+1. ~~`[kiosk] framebuffer ready` 的 ConOut 输出叠在 framebuffer 上~~ → ✅ Workbuddy 已移到绘制之前
+2. ~~16px 等宽字模偏宽，右栏/底部被裁~~ → ✅ Workbuddy 改 `Draco Star 2.0.0` 缩短
+3. 顶部菜单「内核/包/星座」仍静态（KIOSK 无输入循环处理菜单）——留作装饰
+4. 「14:00」时钟写死（可加 CMOS 读，参考 `htmlctl.rs`
+   `cmos_read`）——留待下一版
+5. `<script src="app.js?v=5">` 的 `?v=` 是破缓存用的，留着无害
+6. ✅ 32 位 `dist/dracokn.bin` 过 `check-serial.sh`（58 行一致），32 位 ISO 含新 KIOSK
+7. ✅ **v1.4.1 已发**（prerelease / experimental）：资产 `DracoKN64.iso`（64 位 Long Mode + KIOSK 桌面）、
+   `DracoKN.iso`（32 位，含 KIOSK 桌面）、`dracokn64.bin`、`dracokn.bin`
+8. ✅ 已 push（Git Data API）
+9. 文档：README 中英文各补 v1.4.1 段（桌面 / 思源黑体 / KIOSK 重绘）；`thanks` 已含 Noto Sans CJK (SIL OFL 1.1) 一行（`kernel/dracokn.rs`）
+
+### 五、注意（下一版别再踩）
+
+- **64 位 ISO 的 KIOSK 是「先桌面、按任意键后回落内核」**：`x64/bootx64_64.c` 的
+  `try_launch_kiosk()` 在打开 fs 之后立刻 LoadImage+StartImage；KIOSK 不退出则内核永远不跑。
+  退出靠 `ST->ConIn->ReadKeyStroke` 轮询（`kiosk.c` 末尾）。
+- 改了 `kiosk.c` 文案 → 先 `python3 tools/gen_kiosk_cjk.py`（现在默认含 GB2312 6763 字，
+  一般新字都在），再 `sh x64/mkiso64.sh` + `sh scripts/mkiso.sh`。
+- Workbuddy 的 `gen_kiosk_cjk.py` 会先找字体（`/usr/share/fonts/opentype/noto/...` 等 4 个路径 +
+  `KIOSK_CJK_FONT`）；沙箱里是 `/usr/share/fonts/noto/NotoSansCJK-Regular.ttc`（第 2 个候选）。
+
+---
+
 ## 2026-12-20 · v1.4.0 验证 + 修复 + 发布（64 位 Long Mode + HTML 控制面）✅
 
 > 输入：上传归档 `shared-822c9a63.gz`（= `DracoKN-64bit`，含 x64/ 迁移 + htmlctl）。

@@ -50,6 +50,20 @@ Serial output sample:
 [DRV] kbd: 中文布局示例 ni->你  hao->好
 ```
 
+## 🖥️ v1.4.1 — UEFI desktop (KIOSK) + 思源黑体中文 + 美化 HTML 桌面（2026-12-20 · experimental）
+
+- **32 位与 64 位 ISO 都带桌面**：`BOOTX64.EFI` 先 `LoadImage/StartImage` 启动
+  `\EFI\AAROS\KIOSK.EFI`（UEFI framebuffer 桌面渲染器），按任意键退出后**回落内核**
+  （64 位 → ELF64 Long Mode + HTML 控制面；32 位 → i386 内核）。
+- **KIOSK 桌面重绘**：渐变背景 + 星点 + 天龙座连线、顶部面板（菜单 终端·内核·包·星座 /
+  架构 pill / 身份 pill / 时钟）、圆角发光窗（信号灯 / 路径）、右侧系统 / 快捷 / 状态三张卡片、
+  底部 Dock —— 中文字块全部是**思源黑体（Noto Sans CJK SC）16×16 点阵**（`boot/efi/kiosk_cjk.h`，
+  6863 字：ASCII + GB2312 常用汉字），`tools/gen_kiosk_cjk.py` 从系统字体栅格化生成。
+- **HTML 桌面美化**（浏览器 / WebKit kiosk）：星空 canvas + 天龙座、玻璃拟态卡片、顶栏时钟、
+  可点菜单、纯 ASCII 框 banner + 进度条；`scripts/build_terminal.py` 把 `web/` 源合成单文件
+  `web/aaros-terminal.html`（= ISO 的 `\boot\aaros.html`）。
+- 资产：`DracoKN64.iso`（64 位 + KIOSK）、`DracoKN.iso`（32 位 + KIOSK）、`dracokn64.bin`、`dracokn.bin`。
+
 ## 🚀 v1.4.0 — x86-64 Long Mode + HTML control surface (2026-12-19)
 
 - **64-bit kernel (`x64/`)**: ELF64 at `0x100000`, entered directly from UEFI while still in
@@ -216,6 +230,20 @@ MIT License
 >   + 串口二进制乱码，位置精确落在 `call draco_ada_boot` 之后。
 > - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
 > - 📋 详见 `PROGRESS.md`「2026-12-13 · x86 真机窗口」章节。
+
+## 🖥️ v1.4.1 — UEFI 桌面（KIOSK）+ 思源黑体中文 + 美化 HTML 桌面（2026-12-20 · experimental）
+
+- **32 位与 64 位 ISO 都带桌面**：`BOOTX64.EFI` 先 `LoadImage/StartImage` 启动
+  `\EFI\AAROS\KIOSK.EFI`（UEFI framebuffer 桌面渲染器），按任意键退出后**回落内核**
+  （64 位 → ELF64 Long Mode + HTML 控制面；32 位 → i386 内核）。
+- **KIOSK 桌面重绘**：渐变背景 + 星点 + 天龙座连线、顶部面板（菜单 终端·内核·包·星座 /
+  架构 pill / 身份 pill / 时钟）、圆角发光窗（信号灯 / 路径）、右侧系统 / 快捷 / 状态三张卡片、
+  底部 Dock —— 中文字块全部是**思源黑体（Noto Sans CJK SC）16×16 点阵**（`boot/efi/kiosk_cjk.h`，
+  6863 字：ASCII + GB2312 常用汉字），`tools/gen_kiosk_cjk.py` 从系统字体栅格化生成。
+- **HTML 桌面美化**（浏览器 / WebKit kiosk）：星空 canvas + 天龙座、玻璃拟态卡片、顶栏时钟、
+  可点菜单、纯 ASCII 框 banner + 进度条；`scripts/build_terminal.py` 把 `web/` 源合成单文件
+  `web/aaros-terminal.html`（= ISO 的 `\boot\aaros.html`）。
+- 资产：`DracoKN64.iso`（64 位 + KIOSK）、`DracoKN.iso`（32 位 + KIOSK）、`dracokn64.bin`、`dracokn.bin`。
 
 ## 🚀 v1.4.0 — x86-64 Long Mode + HTML 控制面（2026-12-19）
 

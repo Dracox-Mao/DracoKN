@@ -79,10 +79,20 @@ function echo(cmd) {
 function renderPrompt() {
   ps1.innerHTML = promptHtml();
   const royal = S.ident === "Royal";
-  badge.textContent = royal ? "Royal · 帝皇权限" : S.ident === "Ruler" ? "Ruler · 超级用户" : "Ada × Assembly × Rust";
-  badge.style.borderColor = royal ? "rgba(255,111,156,.55)" : S.ident === "Ruler" ? "rgba(57,211,160,.55)" : "";
-  badge.style.color = royal ? "#ff9dbb" : S.ident === "Ruler" ? "#6ff0c0" : "";
+  const ruler = S.ident === "Ruler";
+  badge.textContent = royal ? "Royal · 帝皇权限" : ruler ? "Ruler · 超级用户" : "Ada × Assembly × Rust";
+  badge.style.borderColor = royal ? "rgba(255,111,156,.55)" : ruler ? "rgba(57,211,160,.55)" : "";
+  badge.style.color = royal ? "#ff9dbb" : ruler ? "#6ff0c0" : "";
   foot.textContent = S.ident + " · " + S.cwd;
+  // 桌面顶栏 / 标签页
+  const pill = $("#pill-ident");
+  if (pill) {
+    pill.textContent = royal ? "Royal" : ruler ? "Ruler" : "user";
+    pill.style.color = royal ? "#ff9dbb" : ruler ? "#6ff0c0" : "";
+    pill.style.borderColor = royal ? "rgba(255,111,156,.55)" : ruler ? "rgba(57,211,160,.55)" : "";
+  }
+  const tabTitle = document.querySelector(".tab-title");
+  if (tabTitle) tabTitle.textContent = "draco-star — " + (royal ? "Royal" : ruler ? "ruler" : "user") + "@AAROS: " + (S.cwd === "/" ? "/" : S.cwd);
 }
 
 function fnvHex(str) {
@@ -635,26 +645,43 @@ function boot() {
   if (S.booted) return;
   S.booted = true;
   raw('<span class="banner">' +
-    "\n   ╔══════════════════════════════════════════════════════╗\n" +
-    "   ║   A A R O S   ·   DracoKN  kernel   v0.1             ║\n" +
-    "   ║   Ada  ×  Assembly  ×  Rust                          ║\n" +
-    "   ╚══════════════════════════════════════════════════════╝\n" +
+    "  +--------------------------------------------------+\n" +
+    "  | ###   ###  ####   ###   ####                     |\n" +
+    "  | #   # #   # #   # #   # #                        |\n" +
+    "  | ##### ##### ####  #   #  ###                     |\n" +
+    "  | #   # #   # #  #  #   #     #                    |\n" +
+    "  | #   # #   # #   #  ###  ####                     |\n" +
+    "  +--------------------------------------------------+\n" +
+    "  | DracoKN kernel v0.1   ·   Draco Star 2.0.0       |\n" +
+    "  | Ada  ×  Assembly  ×  Rust                        |\n" +
+    "  | i386 Multiboot   /   x86_64 UEFI Long Mode       |\n" +
+    "  +--------------------------------------------------+\n" +
     "</span>");
+  // 进度条
+  raw('<span class="c-dim">[boot] </span><span class="c-info" id="boot-bar">░░░░░░░░░░░░░░░░░░░░</span> <span class="c-dim" id="boot-pct">0%</span>');
+  const bar = $("#boot-bar"), pct = $("#boot-pct");
   let i = 0;
   const tick = () => {
+    const p = Math.min(100, Math.round((i / BOOT_LINES.length) * 100));
+    const cells = 20;
+    const filled = Math.round((p / 100) * cells);
+    if (bar) bar.textContent = "█".repeat(filled) + "░".repeat(cells - filled);
+    if (pct) pct.textContent = p + "%";
     if (i >= BOOT_LINES.length) {
+      if (bar) bar.textContent = "█".repeat(20) + " ✔";
       raw('\n<span class="c-dim">Draco Star 2.0.0 已就绪。输入 <b>he</b> 看命令，或 <b>ver</b> 看版本。</span>\n');
       line("提示: 未安装 fastfetch。ruto dra install fastfetch 试试？", "c-dim");
       line("");
       renderPrompt();
       term.focus();
+      term.scrollTop = 0;        // 启动完把横幅滚回顶部
       return;
     }
     const b = BOOT_LINES[i++];
     line(b[0], b[1]);
-    setTimeout(tick, 130);
+    setTimeout(tick, 120);
   };
-  setTimeout(tick, 260);
+  setTimeout(tick, 300);
 }
 
 /* ================= 输入处理 ================= */
@@ -753,7 +780,115 @@ function renderQuick() {
   });
 }
 
+/* ================= 桌面外壳 ================= */
+function initClock() {
+  const el = $("#clock");
+  if (!el) return;
+  const tick = () => {
+    const d = new Date();
+    const p = n => String(n).padStart(2, "0");
+    el.textContent = p(d.getHours()) + ":" + p(d.getMinutes());
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+/* 星空背景: Draco 星座连线 + 漂浮尘埃 */
+function initStars() {
+  const cv = $("#stars");
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext("2d");
+  let W = 0, H = 0, dots = [];
+  const resize = () => {
+    W = cv.width = window.innerWidth;
+    H = cv.height = window.innerHeight;
+    dots = [];
+    const n = Math.min(140, Math.round(W * H / 16000));
+    for (let i = 0; i < n; i++) {
+      dots.push({
+        x: Math.random() * W, y: Math.random() * H,
+        r: Math.random() * 1.2 + 0.3,
+        a: Math.random() * 0.5 + 0.15,
+        sp: Math.random() * 0.15 + 0.03,
+        ph: Math.random() * Math.PI * 2
+      });
+    }
+  };
+  resize();
+  window.addEventListener("resize", resize);
+  // Draco 星座: 归一化坐标 (与 LOGO 点阵对应)
+  const DRACO = [
+    [0.12,0.50],[0.22,0.41],[0.31,0.29],[0.43,0.35],[0.46,0.46],
+    [0.37,0.51],[0.52,0.50],[0.56,0.43],[0.53,0.33]
+  ];
+  let t0 = 0;
+  const frame = ts => {
+    if (ts - t0 > 33) {           // 约 30fps, 省电
+      t0 = ts;
+      ctx.clearRect(0, 0, W, H);
+      // 尘埃
+      for (const d of dots) {
+        d.y -= d.sp;
+        if (d.y < -4) { d.y = H + 4; d.x = Math.random() * W; }
+        const tw = d.a + Math.sin((ts / 900) + d.ph) * 0.12;
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(150,225,255," + Math.max(0, tw).toFixed(3) + ")";
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 天龙座连线
+      ctx.strokeStyle = "rgba(84,227,255,.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < DRACO.length; i++) {
+        const x = DRACO[i][0] * W, y = DRACO[i][1] * H;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      for (const [nx, ny] of DRACO) {
+        const x = nx * W, y = ny * H;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 14);
+        g.addColorStop(0, "rgba(150,240,255,.95)");
+        g.addColorStop(0.3, "rgba(84,227,255,.55)");
+        g.addColorStop(1, "rgba(84,227,255,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#e6fcff";
+        ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/* ================= 桌面外壳: 顶栏菜单 ================= */
+function initMenus() {
+  const map = {
+    "终端": null,            // 当前页
+    "内核": "dracokn",
+    "包": "dra list --all",
+    "星座": "ky"
+  };
+  document.querySelectorAll(".menu-item").forEach(el => {
+    el.style.cursor = "pointer";
+    el.addEventListener("click", () => {
+      const cmd = map[el.textContent.trim()];
+      if (!cmd) { term.focus(); return; }
+      echo(cmd);
+      pushHistory(cmd);
+      const r = run(cmd);
+      if (r instanceof Promise) r.then(scrollDown);
+      scrollDown();
+      term.focus();
+    });
+  });
+}
+
 /* ================= 启动 ================= */
+initClock();
+initStars();
+initMenus();
 renderPrompt();
 renderQuick();
 boot();

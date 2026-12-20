@@ -16,7 +16,7 @@ mkdir -p "$STAGE/$NAME"
 cd "$ROOT"
 for item in kernel boot x64 scripts tools web tests docs dracostar repo logs \
             Makefile README.md PROGRESS.md LICENSE CONTRIBUTING.md \
-            SECURITY.md CODE_OF_CONDUCT.md .gitattributes DracoStar-Repo-Goal.md \
+            SECURITY.md CODE_OF_CONDUCT.md .gitattributes DracoStar-Repo-Goal.md HANDOFF-v1.4.1-to-hy4.md \
             dist pack.sh; do
     [ -e "$item" ] || continue
     if [ "$item" = "x64" ]; then

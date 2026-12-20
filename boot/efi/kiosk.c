@@ -74,6 +74,15 @@ typedef struct {
 } EFI_SYSTEM_TABLE;
 
 typedef struct {
+    uint16_t ScanCode; CHAR16 UnicodeChar;
+} EFI_INPUT_KEY;
+typedef struct {
+    EFI_STATUS (EFIAPI *Reset)(void *This, uint8_t ExtendedVerification);
+    EFI_STATUS (EFIAPI *ReadKeyStroke)(void *This, EFI_INPUT_KEY *Key);
+    void *WaitForKey;
+} SIMPLE_INPUT_PROTOCOL;
+
+typedef struct {
     uint32_t Version; uint32_t HorizontalResolution; uint32_t VerticalResolution;
     uint32_t PixelFormat; uint32_t PixelInformation[4];
     uint32_t PixelsPerScanLine;
@@ -145,136 +154,180 @@ static void fill_rect(int x, int y, int w, int h, uint32_t rgb) {
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) draw_px(x + i, y + j, rgb);
 }
 
-/* ---- 8x8 ASCII 点阵 (0x20..0x7E) ---- */
-static const uint8_t FONT8[96][8] = {
-    /* 0x20 */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
-    /* 0x21 ! */ {0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00},
-    /* 0x22 " */ {0x66,0x66,0x00,0x00,0x00,0x00,0x00,0x00},
-    /* 0x23 # */ {0x66,0xFF,0x66,0x66,0xFF,0x66,0x00,0x00},
-    /* 0x24 $ */ {0x18,0x3E,0x60,0x3C,0x06,0x7C,0x18,0x00},
-    /* 0x25 % */ {0x62,0x64,0x08,0x10,0x26,0x46,0x00,0x00},
-    /* 0x26 & */ {0x3C,0x66,0x3C,0x38,0x67,0x66,0x3F,0x00},
-    /* 0x27 ' */ {0x18,0x18,0x30,0x00,0x00,0x00,0x00,0x00},
-    /* 0x28 ( */ {0x0C,0x18,0x30,0x30,0x30,0x18,0x0C,0x00},
-    /* 0x29 ) */ {0x30,0x18,0x0C,0x0C,0x0C,0x18,0x30,0x00},
-    /* 0x2A * */ {0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00},
-    /* 0x2B + */ {0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00},
-    /* 0x2C , */ {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30},
-    /* 0x2D - */ {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00},
-    /* 0x2E . */ {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00},
-    /* 0x2F / */ {0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x00},
-    /* 0x30 0 */ {0x3C,0x66,0x6E,0x76,0x66,0x66,0x3C,0x00},
-    /* 0x31 1 */ {0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00},
-    /* 0x32 2 */ {0x3C,0x66,0x06,0x1C,0x30,0x60,0x7E,0x00},
-    /* 0x33 3 */ {0x3C,0x66,0x06,0x1C,0x06,0x66,0x3C,0x00},
-    /* 0x34 4 */ {0x0C,0x1C,0x3C,0x6C,0x7E,0x0C,0x0C,0x00},
-    /* 0x35 5 */ {0x7E,0x60,0x7C,0x06,0x06,0x66,0x3C,0x00},
-    /* 0x36 6 */ {0x3C,0x60,0x7C,0x66,0x66,0x66,0x3C,0x00},
-    /* 0x37 7 */ {0x7E,0x66,0x0C,0x18,0x18,0x18,0x18,0x00},
-    /* 0x38 8 */ {0x3C,0x66,0x66,0x3C,0x66,0x66,0x3C,0x00},
-    /* 0x39 9 */ {0x3C,0x66,0x66,0x3E,0x06,0x0C,0x38,0x00},
-    /* 0x3A : */ {0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00},
-    /* 0x3B ; */ {0x00,0x18,0x18,0x00,0x18,0x18,0x30,0x00},
-    /* 0x3C < */ {0x0C,0x18,0x30,0x60,0x30,0x18,0x0C,0x00},
-    /* 0x3D = */ {0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00},
-    /* 0x3E > */ {0x30,0x18,0x0C,0x06,0x0C,0x18,0x30,0x00},
-    /* 0x3F ? */ {0x3C,0x66,0x06,0x0C,0x18,0x00,0x18,0x00},
-    /* 0x40 @ */ {0x3C,0x66,0x6E,0x6E,0x60,0x66,0x3C,0x00},
-    /* A */ {0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00},
-    /* B */ {0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00},
-    /* C */ {0x3C,0x66,0x60,0x60,0x60,0x66,0x3C,0x00},
-    /* D */ {0x78,0x6C,0x66,0x66,0x66,0x6C,0x78,0x00},
-    /* E */ {0x7E,0x60,0x60,0x7C,0x60,0x60,0x7E,0x00},
-    /* F */ {0x7E,0x60,0x60,0x7C,0x60,0x60,0x60,0x00},
-    /* G */ {0x3C,0x66,0x60,0x6E,0x66,0x66,0x3E,0x00},
-    /* H */ {0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x00},
-    /* I */ {0x3C,0x18,0x18,0x18,0x18,0x18,0x3C,0x00},
-    /* J */ {0x0E,0x06,0x06,0x06,0x06,0x66,0x3C,0x00},
-    /* K */ {0x66,0x6C,0x78,0x70,0x78,0x6C,0x66,0x00},
-    /* L */ {0x60,0x60,0x60,0x60,0x60,0x60,0x7E,0x00},
-    /* M */ {0x63,0x77,0x7F,0x6B,0x63,0x63,0x63,0x00},
-    /* N */ {0x66,0x76,0x7E,0x7E,0x6E,0x66,0x66,0x00},
-    /* O */ {0x3C,0x66,0x66,0x66,0x66,0x66,0x3C,0x00},
-    /* P */ {0x7C,0x66,0x66,0x7C,0x60,0x60,0x60,0x00},
-    /* Q */ {0x3C,0x66,0x66,0x66,0x6E,0x66,0x3E,0x00},
-    /* R */ {0x7C,0x66,0x66,0x7C,0x6C,0x66,0x66,0x00},
-    /* S */ {0x3C,0x66,0x60,0x3C,0x06,0x66,0x3C,0x00},
-    /* T */ {0x7E,0x18,0x18,0x18,0x18,0x18,0x18,0x00},
-    /* U */ {0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00},
-    /* V */ {0x66,0x66,0x66,0x66,0x66,0x3C,0x18,0x00},
-    /* W */ {0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00},
-    /* X */ {0x66,0x66,0x3C,0x18,0x3C,0x66,0x66,0x00},
-    /* Y */ {0x66,0x66,0x66,0x3C,0x18,0x18,0x18,0x00},
-    /* Z */ {0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00},
-    /* 0x5B [ */ {0x3C,0x30,0x30,0x30,0x30,0x30,0x3C,0x00},
-    /* 0x5C \ */ {0x80,0x40,0x20,0x10,0x08,0x04,0x02,0x00},
-    /* 0x5D ] */ {0x3C,0x0C,0x0C,0x0C,0x0C,0x0C,0x3C,0x00},
-    /* 0x5E ^ */ {0x18,0x3C,0x66,0x00,0x00,0x00,0x00,0x00},
-    /* 0x5F _ */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF},
-    /* 0x60 ` */ {0x30,0x18,0x0C,0x00,0x00,0x00,0x00,0x00},
-    /* a */ {0x00,0x00,0x3C,0x06,0x3E,0x66,0x3E,0x00},
-    /* b */ {0x60,0x60,0x7C,0x66,0x66,0x66,0x7C,0x00},
-    /* c */ {0x00,0x00,0x3C,0x60,0x60,0x60,0x3C,0x00},
-    /* d */ {0x06,0x06,0x3E,0x66,0x66,0x66,0x3E,0x00},
-    /* e */ {0x00,0x00,0x3C,0x66,0x7E,0x60,0x3C,0x00},
-    /* f */ {0x1C,0x30,0x7C,0x30,0x30,0x30,0x30,0x00},
-    /* g */ {0x00,0x00,0x3E,0x66,0x66,0x3E,0x06,0x3C},
-    /* h */ {0x60,0x60,0x7C,0x66,0x66,0x66,0x66,0x00},
-    /* i */ {0x18,0x00,0x18,0x18,0x18,0x18,0x18,0x00},
-    /* j */ {0x0C,0x00,0x0C,0x0C,0x0C,0x0C,0x0C,0x78},
-    /* k */ {0x60,0x60,0x66,0x6C,0x78,0x6C,0x66,0x00},
-    /* l */ {0x38,0x18,0x18,0x18,0x18,0x18,0x3C,0x00},
-    /* m */ {0x00,0x00,0x66,0x7F,0x7F,0x6B,0x63,0x00},
-    /* n */ {0x00,0x00,0x7C,0x66,0x66,0x66,0x66,0x00},
-    /* o */ {0x00,0x00,0x3C,0x66,0x66,0x66,0x3C,0x00},
-    /* p */ {0x00,0x00,0x7C,0x66,0x66,0x7C,0x60,0x60},
-    /* q */ {0x00,0x00,0x3E,0x66,0x66,0x3E,0x06,0x06},
-    /* r */ {0x00,0x00,0x7C,0x66,0x60,0x60,0x60,0x00},
-    /* s */ {0x00,0x00,0x3E,0x60,0x3C,0x06,0x7C,0x00},
-    /* t */ {0x30,0x30,0x7C,0x30,0x30,0x30,0x1C,0x00},
-    /* u */ {0x00,0x00,0x66,0x66,0x66,0x66,0x3E,0x00},
-    /* v */ {0x00,0x00,0x66,0x66,0x66,0x3C,0x18,0x00},
-    /* w */ {0x00,0x00,0x63,0x6B,0x7F,0x7F,0x36,0x00},
-    /* x */ {0x00,0x00,0x66,0x3C,0x18,0x3C,0x66,0x00},
-    /* y */ {0x00,0x00,0x66,0x66,0x66,0x3E,0x06,0x3C},
-    /* z */ {0x00,0x00,0x7E,0x0C,0x18,0x30,0x7E,0x00},
-    /* 0x7B { */ {0x0E,0x18,0x18,0x70,0x18,0x18,0x0E,0x00},
-    /* 0x7C | */ {0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00},
-    /* 0x7D } */ {0x70,0x18,0x18,0x0E,0x18,0x18,0x70,0x00},
-    /* 0x7E ~ */ {0x76,0xDC,0x00,0x00,0x00,0x00,0x00,0x00},
-};
+static void put_cjk(int x, int y, uint32_t rgb, int s) {
+    /* 中文/宽字符：画一个 8x8 格的「字块」而不是实心方块，好看又不乱 */
+    int w = 8 * s;
+    fill_rect(x + w/8, y + w/8, w - w/4, s, rgb);            /* 上边 */
+    fill_rect(x + w/8, y + w - w/4 - s, w - w/4, s, rgb);    /* 下边 */
+    fill_rect(x + w/8, y + w/4, s, w/2, rgb);                /* 左边 */
+    fill_rect(x + w - w/8 - s, y + w/4, s, w/2, rgb);        /* 右边 */
+    fill_rect(x + w/4, y + w/4 + s, w/2 - s, s, rgb);        /* 内横 */
+}
 
-static void put_ascii(char c, int x, int y, uint32_t rgb, int s) {
-    unsigned char u = (unsigned char)c;
-    if (u < 0x20 || u > 0x7E) return;
-    const uint8_t *g = FONT8[u - 32];
-    for (int r = 0; r < 8; r++) {
-        uint8_t bits = g[r];
-        for (int col = 0; col < 8; col++)
-            if (bits & (0x80 >> col)) fill_rect(x + col * s, y + r * s, s, s, rgb);
+/* ---------------- 思源黑体 (Noto Sans CJK SC) 16x16 点阵 ---------------- */
+#include "kiosk_cjk.h"
+
+static const uint16_t *cjk_lookup(uint32_t cp) {
+    int lo = 0, hi = KIOSK_CJK_N - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) >> 1;
+        uint32_t v = KIOSK_CJK_CP[mid];
+        if (v == cp) return KIOSK_CJK_BIT[mid];
+        if (v < cp) lo = mid + 1; else hi = mid - 1;
+    }
+    return 0;
+}
+
+static void draw_glyph16(const uint16_t *bits, int x, int y, uint32_t rgb, int s) {
+    for (int r = 0; r < KIOSK_CJK_GH; r++) {
+        uint16_t row = bits[r];
+        if (!row) continue;
+        for (int c = 0; c < KIOSK_CJK_GW; c++)
+            if (row & (0x8000 >> c)) fill_rect(x + c * s, y + r * s, s, s, rgb);
     }
 }
 
-static void put_cjk(int x, int y, uint32_t rgb, int s) {
-    fill_rect(x + s, y + s, 6 * s, 6 * s, rgb);
+/* UTF-8 解码: 返回字节数, *cp 输出码点 */
+static int utf8_decode(const unsigned char *s, uint32_t *cp) {
+    if (s[0] < 0x80) { *cp = s[0]; return 1; }
+    if ((s[0] & 0xE0) == 0xC0 && s[1]) { *cp = ((s[0] & 0x1F) << 6) | (s[1] & 0x3F); return 2; }
+    if ((s[0] & 0xF0) == 0xE0 && s[1] && s[2]) {
+        *cp = ((s[0] & 0x0F) << 12) | ((s[1] & 0x3F) << 6) | (s[2] & 0x3F); return 3;
+    }
+    if ((s[0] & 0xF8) == 0xF0 && s[1] && s[2] && s[3]) {
+        *cp = ((s[0] & 0x07) << 18) | ((s[1] & 0x3F) << 12) | ((s[2] & 0x3F) << 6) | (s[3] & 0x3F);
+        return 4;
+    }
+    *cp = '?'; return 1;
 }
 
+/* 统一 draw_text: 全部走 16x16 思源黑体点阵 (ASCII + CJK 同基线)
+   返回结束时的 x。scale=1 -> 每字 16px 宽。 */
 static int draw_text(const char *s, int x, int y, uint32_t rgb, int scale) {
     int cx = x;
-    while (*s && cx < (int)gW - 8 * scale) {
-        unsigned char u = (unsigned char)*s;
-        if (u >= 0x80) {
-            put_cjk(cx, y, rgb, scale);
-            cx += 8 * scale;
-            s++;
-            if (*s) s++;
-            continue;
-        }
-        put_ascii((char)u, cx, y, rgb, scale);
-        cx += 8 * scale;
-        s++;
+    const unsigned char *p = (const unsigned char *)s;
+    int adv = KIOSK_CJK_GW * scale;
+    while (*p && cx < (int)gW - adv) {
+        uint32_t cp;
+        int n = utf8_decode(p, &cp);
+        const uint16_t *bits = cjk_lookup(cp);
+        if (bits) draw_glyph16(bits, cx, y, rgb, scale);
+        else if (cp >= 0x80) put_cjk(cx, y, rgb, scale);   /* 字库外: 退化方块 */
+        cx += adv;
+        p += n;
     }
     return cx;
+}
+
+/* 文本宽度 (像素) */
+static int text_width(const char *s, int scale) {
+    int n = 0;
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) { uint32_t cp; int k = utf8_decode(p, &cp); p += k; n++; }
+    return n * KIOSK_CJK_GW * scale;
+}
+
+/* ---------------- 桌面 UI 绘制原语 ---------------- */
+
+/* 竖直渐变 (bg 从上色过渡到下色) */
+static void vgrad(int x, int y, int w, int h, uint32_t top, uint32_t bot) {
+    for (int j = 0; j < h; j++) {
+        int t = h > 1 ? (j * 255) / (h - 1) : 0;
+        uint32_t r = ((top >> 16 & 0xFF) * (255 - t) + (bot >> 16 & 0xFF) * t) / 255;
+        uint32_t g = ((top >>  8 & 0xFF) * (255 - t) + (bot >>  8 & 0xFF) * t) / 255;
+        uint32_t b = ((top      & 0xFF) * (255 - t) + (bot      & 0xFF) * t) / 255;
+        fill_rect(x, y + j, w, 1, (r << 16) | (g << 8) | b);
+    }
+}
+
+static int isqrt_(int v) {
+    int r = 0;
+    while ((r + 1) * (r + 1) <= v) r++;
+    return r;
+}
+
+/* 圆角矩形 (用 4 个圆角的 4 个小方块近似, 半径 r) */
+static void round_rect(int x, int y, int w, int h, int r, uint32_t rgb) {
+    if (r <= 0) { fill_rect(x, y, w, h, rgb); return; }
+    fill_rect(x + r, y, w - 2 * r, h, rgb);
+    fill_rect(x, y + r, w, h - 2 * r, rgb);
+    /* 圆角: 每行按圆的弦长填 */
+    for (int j = 0; j < r; j++) {
+        int dy = r - j;
+        int cut = r - isqrt_(r * r - dy * dy);
+        fill_rect(x + cut, y + j, w - 2 * cut, 1, rgb);                 /* 上 */
+        fill_rect(x + cut, y + h - 1 - j, w - 2 * cut, 1, rgb);         /* 下 */
+    }
+}
+
+/* 1px 边框 (圆角矩形轮廓) */
+static void round_frame(int x, int y, int w, int h, int r, uint32_t rgb) {
+    round_rect(x, y, w, h, r, rgb);                /* 先整块 */
+    round_rect(x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : 0, 0x000000); /* 挖中间 */
+}
+
+/* 发光效果: 在矩形外围再叠一圈半透明近似 (简单做法: 外扩几层低对比色) */
+static void glow_rect(int x, int y, int w, int h, int r, uint32_t rgb, int spread) {
+    for (int k = spread; k >= 1; k--) {
+        /* 用 1/8 亮度近似 alpha */
+        uint32_t g = ((rgb >> 16 & 0xFF) >> 3) << 16 |
+                     ((rgb >> 8 & 0xFF) >> 3) << 8 | ((rgb & 0xFF) >> 3);
+        round_rect(x - k, y - k, w + 2 * k, h + 2 * k, r + k, g);
+    }
+}
+
+/* 小圆点 */
+static void dot(int cx, int cy, int r, uint32_t rgb) {
+    for (int j = -r; j <= r; j++)
+        for (int i = -r; i <= r; i++)
+            if (i * i + j * j <= r * r) draw_px(cx + i, cy + j, rgb);
+}
+
+/* 星点 (伪随机, 固定种子) */
+static uint32_t gSeed = 0x1234567u;
+static uint32_t rnd(void) {
+    gSeed = gSeed * 1664525u + 1013904223u;
+    return gSeed;
+}
+static void draw_stars(void) {
+    gSeed = 0x515A70C7u;
+    int n = ((int)gW * (int)gH) / 9000;
+    if (n > 300) n = 300;
+    for (int i = 0; i < n; i++) {
+        int x = (int)(rnd() % (gW ? gW : 1));
+        int y = (int)(rnd() % (gH ? gH : 1));
+        uint32_t v = rnd();
+        int bright = (int)(v & 0x3F) + 60;      /* 60..123 */
+        draw_px(x, y, (uint32_t)(bright << 16) | (bright << 8) | (bright + 40 > 255 ? 255 : bright + 40));
+    }
+}
+
+/* 天龙座连线 (与 LOGO 同一组归一化坐标) */
+static void draw_draco(void) {
+    static const int P[9][2] = {
+        {12,50},{22,41},{31,29},{43,35},{46,46},
+        {37,51},{52,50},{56,43},{53,33}
+    };
+    int px[9], py[9];
+    for (int i = 0; i < 9; i++) {
+        px[i] = (int)((long)gW * P[i][0] / 100);
+        py[i] = (int)((long)gH * P[i][1] / 100);
+    }
+    for (int i = 0; i < 8; i++) {
+        int x0 = px[i], y0 = py[i], x1 = px[i+1], y1 = py[i+1];
+        int dx = x1 > x0 ? x1 - x0 : x0 - x1;
+        int dy = y1 > y0 ? y1 - y0 : y0 - y1;
+        int steps = dx > dy ? dx : dy;
+        for (int t = 0; t <= steps; t++) {
+            int x = x0 + (x1 - x0) * t / (steps ? steps : 1);
+            int y = y0 + (y1 - y0) * t / (steps ? steps : 1);
+            draw_px(x, y, 0x1D5568);
+        }
+    }
+    for (int i = 0; i < 9; i++) {
+        dot(px[i], py[i], 3, 0x2A7E9A);
+        dot(px[i], py[i], 1, 0x9FF2FF);
+    }
 }
 
 /* ---------------- 读 \boot\aaros.html ---------------- */
@@ -307,6 +360,37 @@ static UINTN read_aaros_html(char *out, UINTN max) {
             }
             f->Close(f);
         }
+    }
+    return 0;
+}
+
+/* 找 <pre id="kiosk"> ... </pre> 段: 原文保留换行 (Kiosk 专属首屏) */
+static int extract_kiosk_pre(const char *html, char *out, int max) {
+    const char *p = html;
+    const char *tag = "<pre id=\"kiosk\"";
+    int tl = 15;
+    for (int i = 0; p[i] && p[i + 1]; i++) {
+        /* 跳过注释 (注释里也有 <pre id="kiosk"> 的示例文字) */
+        if (p[i] == '<' && p[i + 1] == '!') {
+            const char *q = p + i + 2;
+            while (*q && !(q[0] == '-' && q[1] == '-' && q[2] == '>')) q++;
+            if (*q) { i = (int)(q - p) + 2; continue; }
+        }
+        int ok = 1;
+        for (int k = 0; k < tl; k++) if (p[i + k] != tag[k]) { ok = 0; break; }
+        if (!ok) continue;
+        /* 找到该 tag 的结束 '>' */
+        const char *s = p + i + tl;
+        while (*s && *s != '>') s++;
+        if (!*s) break;
+        s++;
+        int n = 0;
+        while (*s && n < max - 1) {
+            if (*s == '<' && s[1] == '/' && (s[2] == 'p' || s[2] == 'P')) break;
+            out[n++] = *s++;
+        }
+        out[n] = 0;
+        return n;
     }
     return 0;
 }
@@ -403,18 +487,20 @@ EFI_STATUS EFIAPI kiosk_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *ST) {
     gFB = (uint8_t *)(uintptr_t)gGOP->Mode->FrameBufferBase;
     gPF = gGOP->Mode->Info->PixelFormat == 0 ? 0 : 1;
 
-    /* 深海背景 */
-    fill_rect(0, 0, (int)gW, (int)gH, 0x050A12);
-    /* 顶部条 */
-    fill_rect(0, 0, (int)gW, 40, 0x0A1726);
-    draw_text("AAROS  KIOSK  -  HTML RENDERER", 24, 12, 0x54E3FF, 1);
-    fill_rect(0, 40, (int)gW, 2, 0x1D3D55);
+    int W = (int)gW, H = (int)gH;
+    const int CW = KIOSK_CJK_GW;          /* 16px 一格 */
 
-    /* 读 HTML 并剥成文本行 */
+    /* 启动标记放在绘制之前：随后的全屏 vgrad 会覆盖它，不会叠在桌面上 */
+    ST->ConOut->OutputString(ST->ConOut, L"[kiosk] framebuffer ready\r\n");
+
+    /* ================= 0. 背景: 深海渐变 + 星点 + 天龙座 ================= */
+    vgrad(0, 0, W, H, 0x061018, 0x02050A);
+    draw_stars();
+    draw_draco();
+
+    /* ================= 1. 读 HTML (首屏文本) ================= */
     char *html = (char *)0;
     char *lines = (char *)0;
-    UINTN hsize = 0;
-    UINTN pages = 0;
     if (bs->AllocatePages(0, 2, (4 * 1024 * 1024) / 4096, (uint64_t *)&html) != EFI_SUCCESS) {
         ST->ConOut->OutputString(ST->ConOut, L"[kiosk] alloc failed\r\n");
         return 1;
@@ -423,41 +509,208 @@ EFI_STATUS EFIAPI kiosk_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *ST) {
         ST->ConOut->OutputString(ST->ConOut, L"[kiosk] alloc lines failed\r\n");
         return 1;
     }
-    hsize = read_aaros_html(html, 4 * 1024 * 1024 - 1);
-    (void)pages;
-
+    UINTN hsize = read_aaros_html(html, 4 * 1024 * 1024 - 1);
     int nlines = 0;
     if (hsize > 0) {
-        nlines = html_to_lines(html, lines, 400, 100);
-    }
-
-    /* 正文区: y=60 起, 每行 12 像素, 字号 scale=1 (8x8) */
-    int y = 60;
-    if (nlines == 0) {
-        draw_text("AAROS desktop (no aaros.html found; builtin screen)", 24, y, 0xFFC861, 1);
-        y += 16;
-        draw_text("Ada x Assembly x Rust  -  DracoKN kernel", 24, y, 0xA97BFF, 1);
-    } else {
-        char *p = lines;
-        int idx = 0;
-        while (*p && y < (int)gH - 30 && idx < nlines) {
-            /* 取一行 */
-            char *e = p;
-            while (*e && *e != '\n') e++;
-            char save = *e; *e = 0;
-            if (*p) draw_text(p, 24, y, idx == 0 ? 0x54E3FF : 0xC8E8F4, 1);
-            *e = save;
-            y += 12;
-            idx++;
-            p = *e ? e + 1 : e;
+        int kn = extract_kiosk_pre(html, lines, 1024 * 1024 - 1);
+        if (kn > 0) {
+            char *q = lines;
+            while (*q) { if (*q == '\n') nlines++; q++; }
+            if (q > lines && q[-1] != '\n') nlines++;
+        } else {
+            nlines = html_to_lines(html, lines, 400, 60);
         }
     }
 
-    /* 状态栏 */
-    fill_rect(0, (int)gH - 24, (int)gW, 24, 0x0A1726);
-    draw_text("READY   /./  *        dra ins-desktop  |  rollback-desktop", 16, (int)gH - 18, 0x39D3A0, 1);
+    /* ================= 2. 顶部面板 ================= */
+    int BAR = 48;
+    vgrad(0, 0, W, BAR, 0x0E1F31, 0x081523);
+    fill_rect(0, BAR, W, 1, 0x1D3D55);
 
-    ST->ConOut->OutputString(ST->ConOut, L"[kiosk] framebuffer ready, press any key to exit\r\n");
-    while (1) { __asm__ volatile("pause"); }
+    dot(28, 24, 3, 0x54E3FF); dot(24, 31, 2, 0x7FF3FF);
+    dot(33, 32, 2, 0x54E3FF); dot(29, 38, 2, 0x3FB4D8);
+
+    int tx0 = 48;
+    tx0 = draw_text("AAROS", tx0, 16, 0x7FF3FF, 1);
+    draw_text("DracoKN 内核 v0.1", tx0 + 14, 16, 0x5D8199, 1);
+
+    /* 菜单: 终端(active) / 内核 / 包 / 星座 */
+    int mx = 320;
+    round_rect(mx - 8, 8, 2 * CW + 16, 32, 8, 0x54E3FF);
+    draw_text("终端", mx, 16, 0x04121C, 1);
+    mx += 2 * CW + 16;
+    draw_text("内核", mx + 8, 16, 0x5D8199, 1);
+    mx += 2 * CW + 8;
+    draw_text("包", mx + 8, 16, 0x5D8199, 1);
+    mx += CW + 8;
+    draw_text("星座", mx + 8, 16, 0x5D8199, 1);
+
+    /* 右侧: 架构 pill + 身份 pill + 时钟 */
+    if (W >= 1000) {
+        int rx = W - 16;
+        const char *clk = "14:00";
+        draw_text(clk, rx - text_width(clk, 1), 16, 0x54E3FF, 1);
+        rx -= text_width(clk, 1) + 12;
+        int pw = text_width("user", 1) + 16;
+        round_rect(rx - pw, 8, pw, 32, 16, 0x1A1628);
+        round_frame(rx - pw, 8, pw, 32, 16, 0x6C4BB0);
+        draw_text("user", rx - pw + 8, 16, 0xB597FC, 1);
+        rx -= pw + 10;
+        const char *arch = "i386 / x86_64 UEFI";
+        int aw = text_width(arch, 1) + 16;
+        round_rect(rx - aw, 8, aw, 32, 16, 0x0A2232);
+        round_frame(rx - aw, 8, aw, 32, 16, 0x1E4763);
+        draw_text(arch, rx - aw + 8, 16, 0x9FDCFF, 1);
+    }
+
+    /* ================= 3. 主窗口 (终端) ================= */
+    int sx = 24, sy0 = BAR + 16;
+    int sidew = 300;
+    int mx0 = sx, my0 = sy0;
+    int mw = W - sx - 24 - sidew - 16;
+    int mh = H - my0 - 44;
+    int mr = 12;
+
+    glow_rect(mx0, my0, mw, mh, mr, 0x54E3FF, 3);
+    round_rect(mx0, my0, mw, mh, mr, 0x0A1420);
+    round_frame(mx0, my0, mw, mh, mr, 0x1D3D55);
+
+    /* 标题栏 */
+    int TH = 40;
+    vgrad(mx0 + 1, my0 + 1, mw - 2, TH - 1, 0x122437, 0x0A1725);
+    fill_rect(mx0 + 1, my0 + TH, mw - 2, 1, 0x1D3D55);
+    dot(mx0 + 24, my0 + 20, 6, 0xFF5F7A);
+    dot(mx0 + 46, my0 + 20, 6, 0xFFC861);
+    dot(mx0 + 68, my0 + 20, 6, 0x39D3A0);
+    draw_text("draco-star — user@AAROS: /", mx0 + 94, my0 + 12, 0xBFE6F5, 1);
+
+    const char *bg = "Ada × 汇编 × Rust";
+    int bgw = text_width(bg, 1) + 20;
+    round_rect(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, 0x1A1628);
+    round_frame(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, 0x6C4BB0);
+    draw_text(bg, mx0 + mw - bgw, my0 + 12, 0xC6A8FF, 1);
+
+    /* 正文 (HTML 首屏文本) */
+    int ty = my0 + TH + 16;
+    int tx = mx0 + 24;
+    int row = 22;
+    int tmax = my0 + mh - 30;
+    if (nlines == 0) {
+        draw_text("AAROS 桌面（ESP 上没找到 aaros.html）", tx, ty, 0xFFC861, 1);
+        ty += row;
+        draw_text("Ada × 汇编 × Rust  ·  DracoKN 内核", tx, ty, 0xA97BFF, 1);
+    } else {
+        char *p = lines;
+        for (int idx = 0; idx < nlines && ty < tmax; idx++) {
+            char *e = p;
+            while (*e && *e != '\n') e++;
+            char save = *e; *e = 0;
+            if (*p) draw_text(p, tx, ty, idx == 0 ? 0x54E3FF : 0xC8E8F4, 1);
+            *e = save;
+            ty += row;
+            if (!*e) break;
+            p = e + 1;
+        }
+    }
+
+    /* 窗口底栏 */
+    int fy = my0 + mh - 30;
+    fill_rect(mx0 + 1, fy, mw - 2, 1, 0x1D3D55);
+    draw_text("就绪", mx0 + 16, fy + 7, 0x39D3A0, 1);
+    draw_text("输入 he 看帮助 · ru --R 藏了东西", mx0 + 16 + 2 * CW + 10, fy + 7, 0x5D8199, 1);
+
+    /* ================= 4. 右侧栏 ================= */
+    int sxr = mx0 + mw + 16;
+    int sw = sidew;
+    if (sxr + sw > W - 8) sw = W - 8 - sxr;
+    if (sw > 120) {
+        int syy = my0;
+        int pad = 14;
+
+        /* 卡片 1: 系统 */
+        int ch1 = 152;
+        round_rect(sxr, syy, sw, ch1, 10, 0x081322);
+        round_frame(sxr, syy, sw, ch1, 10, 0x1A3246);
+        dot(sxr + 18, syy + 22, 4, 0x39D3A0);
+        draw_text("系统", sxr + 30, syy + 12, 0x5D8199, 1);
+        struct { const char *k, *v; } kv[] = {
+            {"发行版", "AAROS"},
+            {"内核",   "DracoKN v0.1"},
+            {"架构",   "i386 / x86_64"},
+            {"包管理", "Draco Star"}
+        };
+        for (int i = 0; i < 4; i++) {
+            draw_text(kv[i].k, sxr + pad, syy + 42 + i * 26, 0x5D8199, 1);
+            draw_text(kv[i].v, sxr + pad + 3 * CW + 8, syy + 42 + i * 26, 0xC8E8F4, 1);
+        }
+        syy += ch1 + 10;
+
+        /* 卡片 2: 快捷 */
+        int ch2 = 132;
+        round_rect(sxr, syy, sw, ch2, 10, 0x081322);
+        round_frame(sxr, syy, sw, ch2, 10, 0x1A3246);
+        dot(sxr + 18, syy + 22, 4, 0x39D3A0);
+        draw_text("快捷", sxr + 30, syy + 12, 0x5D8199, 1);
+        static const char *qb[] = {"he", "dra link", "fastfetch", "ky", "ver", "clear"};
+        int bx = sxr + pad, by = syy + 40;
+        for (int i = 0; i < 6; i++) {
+            int bw = text_width(qb[i], 1) + 14;
+            if (bx + bw > sxr + sw - 10) { bx = sxr + pad; by += 30; }
+            round_rect(bx, by, bw, 24, 7, 0x0E2233);
+            round_frame(bx, by, bw, 24, 7, 0x1E4763);
+            draw_text(qb[i], bx + 7, by + 2, 0x9FDCFF, 1);
+            bx += bw + 6;
+        }
+        syy += ch2 + 10;
+
+        /* 卡片 3: 状态 */
+        int ch3 = H - 44 - syy;
+        if (ch3 > 80) {
+            round_rect(sxr, syy, sw, ch3, 10, 0x081322);
+            round_frame(sxr, syy, sw, ch3, 10, 0x1A3246);
+            dot(sxr + 18, syy + 22, 4, 0x39D3A0);
+            draw_text("状态", sxr + 30, syy + 12, 0x5D8199, 1);
+            static const char *nm[3] = {"CPU", "MEM", "UART"};
+            int pct[3] = {18, 34, 6};
+            for (int i = 0; i < 3; i++) {
+                int yy = syy + 46 + i * 24;
+                draw_text(nm[i], sxr + pad, yy, 0x5D8199, 1);
+                int bx2 = sxr + pad + 4 * CW + 6, bw2 = sxr + sw - 12 - bx2;
+                round_rect(bx2, yy + 5, bw2, 8, 4, 0x12283A);
+                int fillw = bw2 * pct[i] / 100;
+                if (fillw < 4) fillw = 4;
+                round_rect(bx2, yy + 5, fillw, 8, 4, 0x39D3A0);
+            }
+            /* 右栏仅 300px（按 16px 字模约 17 字符），缩短以免溢出屏幕被裁 */
+            draw_text("Draco Star 2.0.0", sxr + pad, syy + ch3 - 22, 0x2E5468, 1);
+        }
+    }
+
+    /* ================= 5. 底部 Dock ================= */
+    int dy = H - 40;
+    vgrad(0, dy, W, 40, 0x0A1726, 0x050D18);
+    fill_rect(0, dy, W, 1, 0x1D3D55);
+    dot(26, dy + 20, 6, 0x54E3FF);
+    dot(62, dy + 20, 5, 0x3A6C86);
+    dot(96, dy + 20, 5, 0x3A6C86);
+    dot(130, dy + 20, 5, 0x3A6C86);
+
+    const char *ver = "AAROS · DracoKN v0.1 · Draco Star 2.0.0";
+    draw_text(ver, W - 16 - text_width(ver, 1), dy + 12, 0x5D8199, 1);
+    draw_text("就绪", 160, dy + 12, 0x39D3A0, 1);
+
+    /* 注意：不要把 ConOut 提示放在这里（绘制之后）——它会盖在 framebuffer 画面上。
+       启动标记已在绘制前输出；此处只保留等待循环。
+       按任意键 → 退出 kiosk，bootloader 会接着走内核 (64 位 → ELF64 + HTML 控制面)。 */
+    if (ST->ConIn) {
+        SIMPLE_INPUT_PROTOCOL *inp = (SIMPLE_INPUT_PROTOCOL *)ST->ConIn;
+        for (;;) {
+            EFI_INPUT_KEY key;
+            if (inp->ReadKeyStroke(ST->ConIn, &key) == EFI_SUCCESS) break;
+            __asm__ volatile("pause");
+        }
+    } else {
+        while (1) { __asm__ volatile("pause"); }
+    }
     return 0;
 }

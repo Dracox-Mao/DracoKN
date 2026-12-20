@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AAROS 终端模拟器 · DracoKN 内核 × Draco Star</title>
+<title>AAROS 桌面 · DracoKN 内核 × Draco Star</title>
 <link rel="stylesheet" href="style.css">
 <style>
 @font-face{
@@ -15,27 +15,69 @@
 </style>
 </head>
 <body>
-<div class="aurora"></div>
-<div class="scanline"></div>
+<!-- KIOSK 专属首屏: framebuffer 渲染器读 <pre id="kiosk"> 的原文 (浏览器不显示) -->
+<pre id="kiosk" style="display:none">AAROS DESKTOP  -  DracoKN kernel v0.1
 
+  AAROS  =  Ada  x  Assembly  x  Rust  OS
+  Kernel :  DracoKN v0.1   (i386 Multiboot / x86_64 UEFI)
+  Shell  :  Draco Star 2.0.0   (dra / ru / ruto)
+
+  [RUST] init OK : serial(COM1 38400) + VGA(80x25)
+  [RUST] 12345 x 6789 = 83810205
+  [ADA]  Rust returned magic: 0xAA55AA55
+  [ADA]  ASM draco_mul32(123,456) = 56088
+  [ADA]  primes below 50 = 15
+  [ADA]  fibonacci(12) = 144
+  [ADA]  handing control to HTML panel.
+
+  Draco Star 2.0.0 ready.  type  he  for help,  ver  for version.
+  user@AAROS: /./ &</pre>
+
+<canvas id="stars"></canvas>
+<div class="aurora"></div>
+<div class="grid"></div>
+<div class="scanline"></div>
+<div class="vignette"></div>
+
+<!-- ================= 顶部面板 ================= -->
+<header class="panel">
+  <div class="panel-left">
+    <span class="panel-logo">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <g fill="#7ff3ff">
+          <circle cx="12" cy="50" r="2.4"/><circle cx="22" cy="41" r="2.6"/>
+          <circle cx="31" cy="29" r="2.4"/><circle cx="43" cy="35" r="2.8"/>
+          <circle cx="46" cy="46" r="2.4"/><circle cx="37" cy="51" r="2.2"/>
+          <circle cx="52" cy="50" r="2.6"/><circle cx="56" cy="43" r="2.3"/>
+          <circle cx="53" cy="33" r="2.9"/>
+        </g>
+      </svg>
+    </span>
+    <span class="panel-title">AAROS</span>
+    <span class="panel-sep">·</span>
+    <span class="panel-sub">DracoKN kernel v0.1</span>
+    <nav class="panel-menus">
+      <span class="menu-item active">终端</span>
+      <span class="menu-item">内核</span>
+      <span class="menu-item">包</span>
+      <span class="menu-item">星座</span>
+    </nav>
+  </div>
+  <div class="panel-right">
+    <span class="pill" id="pill-arch">i386 / x86_64 · UEFI</span>
+    <span class="pill pill-id" id="pill-ident">user</span>
+    <span class="clock" id="clock">--:--</span>
+  </div>
+</header>
+
+<!-- ================= 桌面主体 ================= -->
 <div class="desk">
   <div class="frame">
     <div class="frame-head">
-      <span class="brand">
-        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
-          <g fill="#7ff3ff">
-            <circle cx="12" cy="50" r="2.4"/>
-            <circle cx="22" cy="41" r="2.6"/>
-            <circle cx="31" cy="29" r="2.4"/>
-            <circle cx="43" cy="35" r="2.8"/>
-            <circle cx="46" cy="46" r="2.4"/>
-            <circle cx="37" cy="51" r="2.2"/>
-            <circle cx="52" cy="50" r="2.6"/>
-            <circle cx="56" cy="43" r="2.3"/>
-            <circle cx="53" cy="33" r="2.9"/>
-          </g>
-        </svg>
-        AAROS<span class="dim"> · DracoKN kernel</span>
+      <span class="lights"><i class="l1"></i><i class="l2"></i><i class="l3"></i></span>
+      <span class="tab">
+        <span class="tab-icon">▣</span>
+        <span class="tab-title">draco-star — user@AAROS: /</span>
       </span>
       <span class="badge" id="badge">Ada × Assembly × Rust</span>
     </div>
@@ -54,18 +96,38 @@
   </div>
 
   <aside class="side">
-    <h3>系统</h3>
-    <dl>
-      <dt>发行版</dt><dd>AAROS</dd>
-      <dt>内核</dt><dd>DracoKN v0.1</dd>
-      <dt>架构</dt><dd>i386 / x86_64 UEFI</dd>
-      <dt>包管</dt><dd>Draco Star</dd>
-    </dl>
-    <h3>快捷</h3>
-    <div class="quick" id="quick"></div>
+    <section class="card">
+      <h3>系统</h3>
+      <dl>
+        <dt>发行版</dt><dd>AAROS</dd>
+        <dt>内核</dt><dd>DracoKN v0.1</dd>
+        <dt>架构</dt><dd>i386 / x86_64 UEFI</dd>
+        <dt>包管</dt><dd>Draco Star</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h3>快捷</h3>
+      <div class="quick" id="quick"></div>
+    </section>
+    <section class="card card-sys">
+      <h3>状态</h3>
+      <div class="meter"><span>CPU</span><i><b style="width:18%"></b></i></div>
+      <div class="meter"><span>MEM</span><i><b style="width:34%"></b></i></div>
+      <div class="meter"><span>UART</span><i><b style="width:6%"></b></i></div>
+    </section>
   </aside>
 </div>
 
-<script src="app.js"></script>
+<!-- ================= 底部 Dock ================= -->
+<footer class="dock">
+  <span class="dock-item active" title="终端">▣</span>
+  <span class="dock-item" title="文件">▤</span>
+  <span class="dock-item" title="包管理">◈</span>
+  <span class="dock-item" title="星座">✦</span>
+  <span class="dock-sep"></span>
+  <span class="dock-ver">AAROS · DracoKN v0.1 · Draco Star 2.0.0</span>
+</footer>
+
+<script src="app.js?v=5"></script>
 </body>
 </html>
