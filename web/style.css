@@ -140,10 +140,15 @@ body{
   background:linear-gradient(180deg,rgba(18,36,54,.88),rgba(9,18,30,.58));
 }
 .lights{display:flex;gap:6px;flex:0 0 auto}
-.lights i{width:11px;height:11px;border-radius:50%;display:block;box-shadow:0 0 10px -2px currentColor}
-.lights .l1{background:#ff5f7a;color:#ff5f7a}
-.lights .l2{background:#ffc861;color:#ffc861}
-.lights .l3{background:#39d3a0;color:#39d3a0}
+.lights i{width:11px;height:11px;border-radius:50%;display:block;background:#2a3742;box-shadow:none;opacity:.45;transition:background .18s,box-shadow .18s,opacity .18s}
+.lights .l1{color:#ff5f7a}
+.lights .l2{color:#ffc861}
+.lights .l3{color:#39d3a0}
+/* 状态氛围灯: idle=绿 / busy=黄 / err=红, 由 app.js 设置 data-state */
+.lights[data-state="idle"] .l3{background:#39d3a0;opacity:1;box-shadow:0 0 12px -1px #39d3a0}
+.lights[data-state="busy"] .l2{background:#ffc861;opacity:1;box-shadow:0 0 12px -1px #ffc861;animation:led-blink .6s ease-in-out infinite}
+.lights[data-state="err"]  .l1{background:#ff5f7a;opacity:1;box-shadow:0 0 12px -1px #ff5f7a}
+@keyframes led-blink{0%,100%{opacity:1}50%{opacity:.35}}
 .tab{
   display:flex;align-items:center;gap:8px;
   flex:1 1 auto;min-width:0;

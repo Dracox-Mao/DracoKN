@@ -1,0 +1,21 @@
+V "GNAT Lib v14"
+M P W=b
+A -O0
+A -gnatp
+A -gnat2012
+A -gnatA
+A -fno-pie
+A -fno-stack-protector
+P ZX
+
+RN
+
+U dracokn_main%b	dracokn_main.adb	9d38b768 NE OO SU
+
+D dracokn_main.adb	20261220095801 9d38b768 dracokn_main%b
+D system.ads		20241017204346 14286b0f system%s
+G a e
+G c Z b b [dracokn_main standard 6 11 none]
+X 1 dracokn_main.adb
+6U11*DracoKN_Main 6b11 9l5 9t17
+

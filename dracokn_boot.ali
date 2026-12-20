@@ -1,0 +1,45 @@
+V "GNAT Lib v14"
+M P W=b
+A -O0
+A -gnatp
+A -gnat2012
+A -gnatA
+A -fno-pie
+A -fno-stack-protector
+P ZX
+
+RN
+
+U dracokn_boot%b	dracokn_boot.adb	e38fc356 NE OO SU
+W dracokn_init%s	dracokn_init.adb	dracokn_init.ali
+
+U dracokn_boot%s	dracokn_boot.ads	42847868 EE NE OO SU
+W interfaces%s		interfac.ads		interfac.ali
+W interfaces.c%s	i-c.adb			i-c.ali
+W system%s		system.ads		system.ali
+
+D ada.ads		20241017204346 76789da1 ada%s
+D a-unccon.ads		20241017204346 0e9b276f ada.unchecked_conversion%s
+D dracokn_boot.ads	20261220095801 fc6f05a9 dracokn_boot%s
+D dracokn_boot.adb	20261220095801 e98af9a6 dracokn_boot%b
+D dracokn_init.ads	20261220095801 f66a3f59 dracokn_init%s
+D interfac.ads		20241017204346 9111f9c1 interfaces%s
+D i-c.ads		20241017204346 aac316ce interfaces.c%s
+D system.ads		20241017204346 14286b0f system%s
+D s-exctab.ads		20241017204346 91bef6ef system.exception_table%s
+D s-parame.ads		20241017204346 b1b1b99e system.parameters%s
+D s-stalib.ads		20241017204346 1c9580f6 system.standard_library%s
+G a e
+G c Z s b [dracokn_boot standard 8 11 none]
+G r c none [dracokn_boot standard 8 11 none] [dracokn_init standard 5 11 none]
+X 3 dracokn_boot.ads
+8U11*DracoKN_Boot 4|10b11 15l5 15t17
+X 5 dracokn_init.ads
+5U11*DracoKN_Init 4|8w6 12s4
+X 6 interfac.ads
+38K9*Interfaces 3|6r6 6|233e15
+X 7 i-c.ads
+30K20*C 3|6w17 7|598e17
+X 8 system.ads
+37K9*System 3|5w6 8|155e11
+

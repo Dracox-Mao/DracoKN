@@ -1,0 +1,31 @@
+V "GNAT Lib v14"
+A -O0
+A -gnatp
+A -gnat2012
+A -gnatA
+A -fno-pie
+A -fno-stack-protector
+P ZX
+
+RN
+
+U dracokn_serial%b	dracokn_serial.adb	43347498 NE OO PK
+
+U dracokn_serial%s	dracokn_serial.ads	c8965ad8 EE NE OO PK
+
+D dracokn_serial.ads	20261220095801 c8965ad8 dracokn_serial%s
+D dracokn_serial.adb	20261220095801 8ba22e40 dracokn_serial%b
+D system.ads		20241017204346 14286b0f system%s
+G a e
+G c Z s b [init dracokn_serial 7 14 none]
+G c Z s b [write_byte dracokn_serial 8 14 none]
+X 1 dracokn_serial.ads
+6K9*Dracokn_Serial 9l5 9e19 2|6b14 24l5 24t19
+7U14*Init 2|14b14 17l8 17t12
+8U14*Write_Byte 8>26 2|19b14 22l8 22t18
+8e26 B{character} 2|19b26 21r22
+X 2 dracokn_serial.adb
+8U14 Dra_Serial_Init 9b<c,draco_serial_init>22 16s7
+11U14 Dra_Uart_Putc 11>29 12b<c,draco_uart_putc>22 21s7
+11e29 C{character}
+

@@ -50,6 +50,13 @@ Serial output sample:
 [DRV] kbd: 中文布局示例 ni->你  hao->好
 ```
 
+## ⚠️ v1.4.2 — status ambient lights + **32-bit deprecation notice** (2026-12-20 · prerelease)
+
+- HTML desktop: window lights are now **status lights** — green = ready, **yellow = running** (blinks),
+  **red = error** (`data-state="idle"|"busy"|"err"` in `web/index.html` / `style.css` / `app.js`).
+- **v1.5.0 will drop 32-bit (i386) support for good.** 64-bit Long Mode (x86-64) is the mainline;
+  `v1.4.x` remains the last line carrying the i386 kernel + 32-bit ISO.
+
 ## 🖥️ v1.4.1 — UEFI desktop (KIOSK) + 思源黑体中文 + 美化 HTML 桌面（2026-12-20 · experimental）
 
 - **32 位与 64 位 ISO 都带桌面**：`BOOTX64.EFI` 先 `LoadImage/StartImage` 启动
@@ -230,6 +237,13 @@ MIT License
 >   + 串口二进制乱码，位置精确落在 `call draco_ada_boot` 之后。
 > - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
 > - 📋 详见 `PROGRESS.md`「2026-12-13 · x86 真机窗口」章节。
+
+## ⚠️ v1.4.2 — 状态氛围灯 + **32 位支持放弃声明**（2026-12-20 · prerelease）
+
+- HTML 桌面：窗口三颗灯改成**状态氛围灯** —— 绿 = 就绪、**黄 = 执行中**（闪烁）、
+  **红 = 报错**（`web/index.html` / `style.css` / `app.js` 的 `data-state="idle"|"busy"|"err"`）。
+- **v1.5.0 将正式放弃对 32 位（i386）的支持。** 64 位 Long Mode（x86-64）是主线；
+  `v1.4.x` 是最后一条带 i386 内核 + 32 位 ISO 的版本线。
 
 ## 🖥️ v1.4.1 — UEFI 桌面（KIOSK）+ 思源黑体中文 + 美化 HTML 桌面（2026-12-20 · experimental）
 

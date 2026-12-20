@@ -12,6 +12,12 @@ const input = $("#input");
 const ps1   = $("#ps1");
 const badge = $("#badge");
 const foot  = $("#foot-state");
+const lights = $("#lights");
+
+/* 状态氛围灯: idle=就绪(绿) / busy=执行中(黄) / err=报错(红) */
+function setLights(state) {
+  if (lights) lights.setAttribute("data-state", state);
+}
 
 const PASS_RAW = "dracoxmao";
 const ROYAL_HASH16 = "6f1e2b0e9a3d4c57";
@@ -704,8 +710,13 @@ async function submit() {
   if (!cmd) { write('<span class="prompt-echo">' + promptHtml() + "</span>"); return; }
   echo(cmd);
   pushHistory(cmd);
-  const r = run(cmd);
-  if (r instanceof Promise) { await r; }
+  setLights("busy");                       // 执行中: 黄灯
+  const t0 = Date.now();
+  let r = run(cmd);
+  if (r instanceof Promise) { r = await r; }
+  const elapsed = Date.now() - t0;
+  if (elapsed < 320) await new Promise(res => setTimeout(res, 320 - elapsed));  // 保证黄灯可见
+  setLights(r !== 0 ? "err" : "idle");     // 退出码非0: 红灯; 成功: 回绿灯
   scrollDown();
 }
 

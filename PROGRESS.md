@@ -5,6 +5,29 @@
 
 ---
 
+## 2026-12-20 (深夜·2) · v1.4.2 — 信号灯改「状态氛围灯」+ 1.5.0 正式放弃 32 位支持声明
+
+### 输入/改动
+
+- 上传 `shared-7b4c0311.gz`（`dracokn-ambient-changed-src`：`web/index.html` / `style.css` / `app.js`）
+  = HTML 桌面美化后的**状态氛围灯**：
+  - `.lights` 加 `id="lights" data-state="idle"`；三颗灯默认暗（`#2a3742` 半透明）
+  - 状态色：`idle` = 绿 `.l3`；`busy` = 黄 `.l2`（闪烁 `led-blink`）；`err` = 红 `.l1`
+  - `app.js`：`setLights()`；`submit()` 里执行命令 → `busy` → 等 320ms（保证黄灯可见）→
+    按退出码 `r !== 0 ? "err" : "idle"`
+- 重新 `python3 scripts/build_terminal.py` → `web/aaros-terminal.html`（341011 B）
+- 32 位内核重建（NATIVE=2）→ 1,059,600 B（注意：`htmlctl_font.rs` 也被 32 位 kernel mod 进去，
+  内核从 827,696 → 1,059,600 B、ISO 35,915,776 → 36,153,344 B；32 位用不到，**1.5.0 弃 32 位**）
+- 32 位 golden `check-serial.sh`：**OK 58 行**；`dracokn.bin` md5 `ce990612…`
+- 64 位 ISO 不受影响（无 aaros.html，走内核内桌面）：36,020,224 B；`dracokn64.bin` 1,255,344 B
+
+### 版本号 / 声明
+
+- **主人在 v1.4.2 release notes 里定调：v1.5.0 将正式放弃对 32 位（i386）的支持。**
+- v1.4.2 = prerelease（修补版，`.2` = 修补/过渡）
+
+---
+
 ## 2026-12-20 (深夜) · 方案 A — 把 KIOSK 桌面搬进内核 (`htmlctl.rs`)，64 位 ISO 去掉 KIOSK.EFI ✅
 
 > 动机：KIOSK.EFI 画得好看但**执行不了命令**，`htmlctl.rs` 能执行命令但画得简陋。
