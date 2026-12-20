@@ -169,45 +169,6 @@ __attribute__((noinline)) static void jump_to_kernel64(uint64_t entry, uint64_t 
     );
 }
 
-/* ---- 可选桌面: 在 ESP 上找 \EFI\AAROS\KIOSK.EFI 并运行 ----
-   成功启动 → KIOSK 占屏 (按键退出); 退出后继续走内核 (干净回落 CLI)。
-   找不到/加载失败 → 直接返回, 不打扰内核启动。 */
-static int try_launch_kiosk(EFI_SYSTEM_TABLE *st, EFI_BOOT_SERVICES *bs,
-                            EFI_HANDLE image_handle,
-                            EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *fs) {
-    static const CHAR16 *cands[2] = { L"\\EFI\\AAROS\\KIOSK.EFI", L"\\EFI\\BOOT\\KIOSK.EFI" };
-    for (int c = 0; c < 2; c++) {
-        EFI_FILE_PROTOCOL *root = NULL;
-        if (fs->OpenVolume(fs, &root) != EFI_SUCCESS || !root) return 0;
-        EFI_FILE_PROTOCOL *k = NULL;
-        if (root->Open(root, &k, cands[c], 1, 0) != EFI_SUCCESS || !k) { root->Close(root); continue; }
-        uint8_t fi[256]; UINTN fi_sz = sizeof(fi);
-        if (k->GetInfo(k, &FILE_INFO_GUID, &fi_sz, fi) != EFI_SUCCESS) { k->Close(k); root->Close(root); continue; }
-        uint64_t fsz = *(uint64_t *)(fi + 8);
-        void *buf = NULL;
-        if (fsz == 0 || bs->AllocatePool(2, (UINTN)fsz, &buf) != EFI_SUCCESS || !buf) {
-            k->Close(k); root->Close(root); continue;
-        }
-        UINTN got = (UINTN)fsz;
-        EFI_STATUS rr = k->Read(k, &got, buf);
-        k->Close(k); root->Close(root);
-        if (rr != EFI_SUCCESS) { bs->FreePool(buf); continue; }
-
-        EFI_HANDLE child = NULL;
-        EFI_STATUS ls = bs->LoadImage(0 /* BootPolicy */, image_handle, NULL, buf, got, &child);
-        if (ls == EFI_SUCCESS) {
-            puts16(st, L"[desktop] launching AAROS kiosk UI (\\EFI\\AAROS\\KIOSK.EFI)\r\n");
-            UINTN ex_sz = 0; CHAR16 *ex_data = NULL;
-            bs->StartImage(child, &ex_sz, &ex_data);
-            puts16(st, L"[desktop] kiosk exited, falling back to ELF64 kernel\r\n");
-            bs->FreePool(buf);
-            return 1;
-        }
-        bs->FreePool(buf);
-    }
-    return 0;
-}
-
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     EFI_BOOT_SERVICES *bs = SystemTable->BootServices;
     puts16(SystemTable, L"DracoKN UEFI Bootloader (x86_64 -> ELF64 Long Mode)\r\n");
@@ -220,8 +181,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     if (bs->HandleProtocol(loaded->DeviceHandle, &SIMPLE_FS_GUID, (void**)&fs) != EFI_SUCCESS) {
         puts16(SystemTable, L"ERR: SimpleFileSystem\r\n"); for(;;) __asm__("hlt");
     }
-    /* 有桌面就先跑桌面 (KIOSK.EFI)；KIOSK 退出/不存在 → 继续加载 ELF64 内核 */
-    try_launch_kiosk(SystemTable, bs, ImageHandle, fs);
     EFI_FILE_PROTOCOL *root = NULL;
     if (fs->OpenVolume(fs, &root) != EFI_SUCCESS) {
         puts16(SystemTable, L"ERR: OpenVolume\r\n"); for(;;) __asm__("hlt");

@@ -102,129 +102,113 @@ unsafe fn put_px(x: i32, y: i32, rgb: u32) {
 }
 
 unsafe fn fill_rect(x: i32, y: i32, w: i32, h: i32, rgb: u32) {
-    for j in 0..h {
-        for i in 0..w { put_px(x + i, y + j, rgb); }
+    if FB == 0 || w <= 0 || h <= 0 { return; }
+    let fw = FW as i32; let fh = FH as i32;
+    let x0 = if x < 0 { 0 } else { x };
+    let y0 = if y < 0 { 0 } else { y };
+    let x1 = if x + w > fw { fw } else { x + w };
+    let y1 = if y + h > fh { fh } else { y + h };
+    if x0 >= x1 || y0 >= y1 { return; }
+    let r = (rgb >> 16) & 0xFF; let g = (rgb >> 8) & 0xFF; let b = rgb & 0xFF;
+    let word: u32 = if FPF == 0 { r | (g << 8) | (b << 16) } else { b | (g << 8) | (r << 16) };
+    let base = FB as usize;
+    let pitch = FPITCH as usize;
+    let mut yy = y0;
+    while yy < y1 {
+        let rowp = base + (yy as usize) * pitch;
+        let mut xx = x0;
+        while xx < x1 {
+            write_volatile((rowp + (xx as usize) * 4) as *mut u32, word);
+            xx += 1;
+        }
+        yy += 1;
     }
 }
 
-// ---------------- 8x8 ASCII 字模 (0x20..0x7E) ----------------
-static FONT8: [[u8; 8]; 95] = [
-    [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00], // ' '
-    [0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00], // !
-    [0x66,0x66,0x00,0x00,0x00,0x00,0x00,0x00], // "
-    [0x66,0xFF,0x66,0x66,0xFF,0x66,0x00,0x00], // #
-    [0x18,0x3E,0x60,0x3C,0x06,0x7C,0x18,0x00], // $
-    [0x62,0x64,0x08,0x10,0x26,0x46,0x00,0x00], // %
-    [0x3C,0x66,0x3C,0x38,0x67,0x66,0x3F,0x00], // &
-    [0x18,0x18,0x30,0x00,0x00,0x00,0x00,0x00], // '
-    [0x0C,0x18,0x30,0x30,0x30,0x18,0x0C,0x00], // (
-    [0x30,0x18,0x0C,0x0C,0x0C,0x18,0x30,0x00], // )
-    [0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00], // *
-    [0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00], // +
-    [0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30], // ,
-    [0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00], // -
-    [0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00], // .
-    [0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x00], // /
-    [0x3C,0x66,0x6E,0x76,0x66,0x66,0x3C,0x00], // 0
-    [0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00], // 1
-    [0x3C,0x66,0x06,0x1C,0x30,0x60,0x7E,0x00], // 2
-    [0x3C,0x66,0x06,0x1C,0x06,0x66,0x3C,0x00], // 3
-    [0x0C,0x1C,0x3C,0x6C,0x7E,0x0C,0x0C,0x00], // 4
-    [0x7E,0x60,0x7C,0x06,0x06,0x66,0x3C,0x00], // 5
-    [0x3C,0x60,0x7C,0x66,0x66,0x66,0x3C,0x00], // 6
-    [0x7E,0x66,0x0C,0x18,0x18,0x18,0x18,0x00], // 7
-    [0x3C,0x66,0x66,0x3C,0x66,0x66,0x3C,0x00], // 8
-    [0x3C,0x66,0x66,0x3E,0x06,0x0C,0x38,0x00], // 9
-    [0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00], // :
-    [0x00,0x18,0x18,0x00,0x18,0x18,0x30,0x00], // ;
-    [0x0C,0x18,0x30,0x60,0x30,0x18,0x0C,0x00], // <
-    [0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00], // =
-    [0x30,0x18,0x0C,0x06,0x0C,0x18,0x30,0x00], // >
-    [0x3C,0x66,0x06,0x0C,0x18,0x00,0x18,0x00], // ?
-    [0x3C,0x66,0x6E,0x6E,0x60,0x66,0x3C,0x00], // @
-    [0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00], // A
-    [0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00], // B
-    [0x3C,0x66,0x60,0x60,0x60,0x66,0x3C,0x00], // C
-    [0x78,0x6C,0x66,0x66,0x66,0x6C,0x78,0x00], // D
-    [0x7E,0x60,0x60,0x7C,0x60,0x60,0x7E,0x00], // E
-    [0x7E,0x60,0x60,0x7C,0x60,0x60,0x60,0x00], // F
-    [0x3C,0x66,0x60,0x6E,0x66,0x66,0x3E,0x00], // G
-    [0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x00], // H
-    [0x3C,0x18,0x18,0x18,0x18,0x18,0x3C,0x00], // I
-    [0x0E,0x06,0x06,0x06,0x06,0x66,0x3C,0x00], // J
-    [0x66,0x6C,0x78,0x70,0x78,0x6C,0x66,0x00], // K
-    [0x60,0x60,0x60,0x60,0x60,0x60,0x7E,0x00], // L
-    [0x63,0x77,0x7F,0x6B,0x63,0x63,0x63,0x00], // M
-    [0x66,0x76,0x7E,0x7E,0x6E,0x66,0x66,0x00], // N
-    [0x3C,0x66,0x66,0x66,0x66,0x66,0x3C,0x00], // O
-    [0x7C,0x66,0x66,0x7C,0x60,0x60,0x60,0x00], // P
-    [0x3C,0x66,0x66,0x66,0x6E,0x66,0x3E,0x00], // Q
-    [0x7C,0x66,0x66,0x7C,0x6C,0x66,0x66,0x00], // R
-    [0x3C,0x66,0x60,0x3C,0x06,0x66,0x3C,0x00], // S
-    [0x7E,0x18,0x18,0x18,0x18,0x18,0x18,0x00], // T
-    [0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00], // U
-    [0x66,0x66,0x66,0x66,0x66,0x3C,0x18,0x00], // V
-    [0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00], // W
-    [0x66,0x66,0x3C,0x18,0x3C,0x66,0x66,0x00], // X
-    [0x66,0x66,0x66,0x3C,0x18,0x18,0x18,0x00], // Y
-    [0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00], // Z
-    [0x3C,0x30,0x30,0x30,0x30,0x30,0x3C,0x00], // [
-    [0x80,0x40,0x20,0x10,0x08,0x04,0x02,0x00], // '\'
-    [0x3C,0x0C,0x0C,0x0C,0x0C,0x0C,0x3C,0x00], // ]
-    [0x18,0x3C,0x66,0x00,0x00,0x00,0x00,0x00], // ^
-    [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF], // _
-    [0x30,0x18,0x0C,0x00,0x00,0x00,0x00,0x00], // `
-    [0x00,0x00,0x3C,0x06,0x3E,0x66,0x3E,0x00], // a
-    [0x60,0x60,0x7C,0x66,0x66,0x66,0x7C,0x00], // b
-    [0x00,0x00,0x3C,0x60,0x60,0x60,0x3C,0x00], // c
-    [0x06,0x06,0x3E,0x66,0x66,0x66,0x3E,0x00], // d
-    [0x00,0x00,0x3C,0x66,0x7E,0x60,0x3C,0x00], // e
-    [0x1C,0x30,0x7C,0x30,0x30,0x30,0x30,0x00], // f
-    [0x00,0x00,0x3E,0x66,0x66,0x3E,0x06,0x3C], // g
-    [0x60,0x60,0x7C,0x66,0x66,0x66,0x66,0x00], // h
-    [0x18,0x00,0x18,0x18,0x18,0x18,0x18,0x00], // i
-    [0x0C,0x00,0x0C,0x0C,0x0C,0x0C,0x0C,0x78], // j
-    [0x60,0x60,0x66,0x6C,0x78,0x6C,0x66,0x00], // k
-    [0x38,0x18,0x18,0x18,0x18,0x18,0x3C,0x00], // l
-    [0x00,0x00,0x66,0x7F,0x7F,0x6B,0x63,0x00], // m
-    [0x00,0x00,0x7C,0x66,0x66,0x66,0x66,0x00], // n
-    [0x00,0x00,0x3C,0x66,0x66,0x66,0x3C,0x00], // o
-    [0x00,0x00,0x7C,0x66,0x66,0x7C,0x60,0x60], // p
-    [0x00,0x00,0x3E,0x66,0x66,0x3E,0x06,0x06], // q
-    [0x00,0x00,0x7C,0x66,0x60,0x60,0x60,0x00], // r
-    [0x00,0x00,0x3E,0x60,0x3C,0x06,0x7C,0x00], // s
-    [0x30,0x30,0x7C,0x30,0x30,0x30,0x1C,0x00], // t
-    [0x00,0x00,0x66,0x66,0x66,0x66,0x3E,0x00], // u
-    [0x00,0x00,0x66,0x66,0x66,0x3C,0x18,0x00], // v
-    [0x00,0x00,0x63,0x6B,0x7F,0x7F,0x36,0x00], // w
-    [0x00,0x00,0x66,0x3C,0x18,0x3C,0x66,0x00], // x
-    [0x00,0x00,0x66,0x66,0x66,0x3E,0x06,0x3C], // y
-    [0x00,0x00,0x7E,0x0C,0x18,0x30,0x7E,0x00], // z
-    [0x0E,0x18,0x18,0x70,0x18,0x18,0x0E,0x00], // {
-    [0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00], // |
-    [0x70,0x18,0x18,0x0E,0x18,0x18,0x70,0x00], // }
-    [0x76,0xDC,0x00,0x00,0x00,0x00,0x00,0x00], // ~
-];
+// ---------------- 字模: 思源黑体 16x16 CJK + 8x16 ASCII (来自 kiosk_cjk.h) ----------------
+#[path = "htmlctl_font.rs"]
+mod font;
 
-unsafe fn put_ascii(c: u8, x: i32, y: i32, rgb: u32, s: i32) {
+macro_rules! b { ($s:expr) => { $s.as_bytes() }; }
+
+/// 8x16 ASCII 字形
+unsafe fn draw_ascii8(c: u8, x: i32, y: i32, rgb: u32, s: i32) {
     if c < 0x20 || c > 0x7E { return; }
-    let g = &FONT8[(c - 0x20) as usize];
-    for r in 0i32..8 {
-        let bits = g[r as usize];
-        for col in 0i32..8 {
+    let g = &font::ASCII_BIT[(c - 0x20) as usize];
+    for r in 0..font::ASCII_GH {
+        let bits = g[r];
+        if bits == 0 { continue; }
+        for col in 0..8i32 {
             if bits & (0x80u8 >> col) != 0 {
-                fill_rect(x + col * s, y + r * s, s, s, rgb);
+                fill_rect(x + col * s, y + r as i32 * s, s, s, rgb);
             }
         }
     }
 }
 
+/// 16x16 CJK 字形
+unsafe fn draw_cjk16(g: &[u16; 16], x: i32, y: i32, rgb: u32, s: i32) {
+    for r in 0..16usize {
+        let bits = g[r];
+        if bits == 0 { continue; }
+        for col in 0..16i32 {
+            if bits & (0x8000u16 >> col) != 0 {
+                fill_rect(x + col * s, y + r as i32 * s, s, s, rgb);
+            }
+        }
+    }
+}
+
+/// UTF-8 解码: 返回 (码点, 字节数)
+fn utf8_decode(s: &[u8], i: usize) -> (u32, usize) {
+    let b0 = s[i];
+    if b0 < 0x80 { return (b0 as u32, 1); }
+    if b0 & 0xE0 == 0xC0 && i + 1 < s.len() {
+        return ((((b0 & 0x1F) as u32) << 6) | (s[i + 1] & 0x3F) as u32, 2);
+    }
+    if b0 & 0xF0 == 0xE0 && i + 2 < s.len() {
+        return ((((b0 & 0x0F) as u32) << 12)
+            | (((s[i + 1] & 0x3F) as u32) << 6)
+            | (s[i + 2] & 0x3F) as u32, 3);
+    }
+    if b0 & 0xF8 == 0xF0 && i + 3 < s.len() {
+        return ((((b0 & 0x07) as u32) << 18)
+            | (((s[i + 1] & 0x3F) as u32) << 12)
+            | (((s[i + 2] & 0x3F) as u32) << 6)
+            | (s[i + 3] & 0x3F) as u32, 4);
+    }
+    (b'?' as u32, 1)
+}
+
+/// 文本宽度 (px): ASCII 8px, CJK 16px (与 draw_text 步进一致)
+unsafe fn text_w(bytes: &[u8]) -> i32 {
+    let mut w = 0i32;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let (cp, n) = utf8_decode(bytes, i);
+        i += n;
+        w += if cp >= 0x20 && cp <= 0x7E { font::ASCII_GW } else { font::CJK_GW };
+    }
+    w
+}
+
+/// 统一 draw_text: ASCII 8x16, CJK 16x16; scale 放大
 unsafe fn draw_text(bytes: &[u8], x: i32, y: i32, rgb: u32, scale: i32) -> i32 {
     let mut cx = x;
-    for &c in bytes {
-        if cx >= FW as i32 - 8 * scale { break; }
-        put_ascii(c, cx, y, rgb, scale);
-        cx += 8 * scale;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let (cp, n) = utf8_decode(bytes, i);
+        i += n;
+        if cp >= 0x20 && cp <= 0x7E {
+            if cp != b' ' as u32 { draw_ascii8(cp as u8, cx, y, rgb, scale); }
+            cx += font::ASCII_GW * scale;
+        } else {
+            match font::cjk_lookup(cp) {
+                Some(g) => draw_cjk16(g, cx, y, rgb, scale),
+                None => { fill_rect(cx + 2, y + 2, 12 * scale, 12 * scale, rgb); }
+            }
+            cx += font::CJK_GW * scale;
+        }
     }
     cx
 }
@@ -409,45 +393,320 @@ unsafe fn run_cmd(cmd: &[u8]) {
     }
 }
 
-// ---------------- 渲染控制面板 ----------------
+// ---------------- 渲染: 桌面 (KIOSK 风格, 内核内) ----------------
 const C_BG: u32 = 0x050A12;
 const C_BAR: u32 = 0x0A1726;
 const C_CYAN: u32 = 0x54E3FF;
 const C_INK: u32 = 0xC8E8F4;
 const C_HL: u32 = 0x39D3A0;
 const C_AMBER: u32 = 0xFFC861;
+const C_DIM: u32 = 0x5D8199;
 
+static mut SEED: u32 = 1;
+
+fn rnd() -> u32 {
+    unsafe { SEED = SEED.wrapping_mul(1664525).wrapping_add(1013904223); SEED }
+}
+
+/// 竖直渐变
+unsafe fn vgrad(x: i32, y: i32, w: i32, h: i32, top: u32, bot: u32) {
+    if h <= 1 { fill_rect(x, y, w, h, top); return; }
+    for j in 0..h {
+        let t = ((j * 255) / (h - 1)) as u32;
+        let r = ((top >> 16 & 0xFF) * (255 - t) + (bot >> 16 & 0xFF) * t) / 255;
+        let g = ((top >> 8 & 0xFF) * (255 - t) + (bot >> 8 & 0xFF) * t) / 255;
+        let b = ((top & 0xFF) * (255 - t) + (bot & 0xFF) * t) / 255;
+        fill_rect(x, y + j, w, 1, (r << 16) | (g << 8) | b);
+    }
+}
+
+fn isqrt_(v: i32) -> i32 { let mut r = 0i32; while (r + 1) * (r + 1) <= v { r += 1; } r }
+
+/// 圆角矩形
+unsafe fn round_rect(x: i32, y: i32, w: i32, h: i32, r: i32, rgb: u32) {
+    if r <= 0 { fill_rect(x, y, w, h, rgb); return; }
+    if r * 2 >= w || r * 2 >= h { fill_rect(x, y, w, h, rgb); return; }
+    fill_rect(x + r, y, w - 2 * r, h, rgb);
+    fill_rect(x, y + r, w, h - 2 * r, rgb);
+    for j in 0..r {
+        let dy = r - j;
+        let cut = r - isqrt_(r * r - dy * dy);
+        fill_rect(x + cut, y + j, w - 2 * cut, 1, rgb);
+        fill_rect(x + cut, y + h - 1 - j, w - 2 * cut, 1, rgb);
+    }
+}
+
+/// 1px 圆角边框 (先画整块再挖空中间)
+unsafe fn round_frame(x: i32, y: i32, w: i32, h: i32, r: i32, rgb: u32, inside: u32) {
+    round_rect(x, y, w, h, r, rgb);
+    round_rect(x + 1, y + 1, w - 2, h - 2, if r > 1 { r - 1 } else { 0 }, inside);
+}
+
+/// 发光 (外扩低亮度)
+unsafe fn glow_rect(x: i32, y: i32, w: i32, h: i32, r: i32, rgb: u32, spread: i32) {
+    let dim = ((rgb >> 16 & 0xFF) >> 3) << 16 | ((rgb >> 8 & 0xFF) >> 3) << 8 | (rgb & 0xFF) >> 3;
+    let mut k = spread;
+    while k >= 1 {
+        round_rect(x - k, y - k, w + 2 * k, h + 2 * k, r + k, dim);
+        k -= 1;
+    }
+}
+
+unsafe fn dot(cx: i32, cy: i32, r: i32, rgb: u32) {
+    let mut j = -r;
+    while j <= r {
+        let mut i = -r;
+        while i <= r {
+            if i * i + j * j <= r * r { put_px(cx + i, cy + j, rgb); }
+            i += 1;
+        }
+        j += 1;
+    }
+}
+
+unsafe fn draw_stars() {
+    SEED = 0x515A70C7;
+    let n = core::cmp::min(((FW * FH) / 9000) as i32, 300);
+    for _ in 0..n {
+        let x = (rnd() % (FW + 1)) as i32;
+        let y = (rnd() % (FH + 1)) as i32;
+        let v = rnd();
+        let bright = (v & 0x3F) as u32 + 60;
+        let bb = if bright + 40 > 255 { 255 } else { bright + 40 };
+        put_px(x, y, (bright << 16) | (bright << 8) | bb);
+    }
+}
+
+// Draco 星座 (与 LOGO 同一组归一化坐标, 百分数)
+static DRACO: [[i32; 2]; 9] = [[12,50],[22,41],[31,29],[43,35],[46,46],[37,51],[52,50],[56,43],[53,33]];
+
+unsafe fn draw_draco() {
+    let w = FW as i32; let h = FH as i32;
+    for k in 0..8 {
+        let x0 = w * DRACO[k][0] / 100; let y0 = h * DRACO[k][1] / 100;
+        let x1 = w * DRACO[k + 1][0] / 100; let y1 = h * DRACO[k + 1][1] / 100;
+        let dx = (x1 - x0).abs(); let dy = (y1 - y0).abs();
+        let steps = if dx > dy { dx } else { dy };
+        for t in 0..=steps {
+            let x = x0 + (x1 - x0) * t / if steps > 0 { steps } else { 1 };
+            let y = y0 + (y1 - y0) * t / if steps > 0 { steps } else { 1 };
+            put_px(x, y, 0x1D5568);
+        }
+    }
+    for k in 0..9 {
+        let x = w * DRACO[k][0] / 100; let y = h * DRACO[k][1] / 100;
+        dot(x, y, 3, 0x2A7E9A);
+        dot(x, y, 1, 0x9FF2FF);
+    }
+}
+
+/// 时钟: 从 CMOS RTC 读 HH:MM
+unsafe fn rtc_hhmm() -> [u8; 5] {
+    let s = bcd2dec(cmos_read(0x04));
+    let m = bcd2dec(cmos_read(0x02));
+    let mut out = [b'0', b'0', b':', b'0', b'0'];
+    out[0] = b'0' + (s / 10) % 10;
+    out[1] = b'0' + s % 10;
+    out[3] = b'0' + (m / 10) % 10;
+    out[4] = b'0' + m % 10;
+    out
+}
+
+/// 画一张卡片 (圆角 + 边框 + 左上绿点 + 标题)
+unsafe fn card(x: i32, y: i32, w: i32, h: i32, title: &[u8]) -> i32 {
+    round_rect(x, y, w, h, 10, 0x081322);
+    round_frame(x, y, w, h, 10, 0x1A3246, 0x081322);
+    dot(x + 18, y + 22, 4, C_HL);
+    draw_text(title, x + 30, y + 12, C_DIM, 1);
+    y + 40
+}
+
+/// 桌面: 背景 + 顶栏 + 窗口(控件列表) + 右侧卡片 + 底部 Dock
 unsafe fn draw_panel() {
     if FB == 0 { return; }
-    fill_rect(0, 0, FW as i32, FH as i32, C_BG);
-    // 顶部标题条
-    fill_rect(0, 0, FW as i32, 40, C_BAR);
-    draw_text(b"AAROS CONTROL SURFACE  -  HTML -> KERNEL COMMAND BUS", 24, 12, C_CYAN, 2);
-    fill_rect(0, 40, FW as i32, 2, 0x1D3D55);
+    let w = FW as i32; let h = FH as i32;
+    let cw = font::CJK_GW; // 16
 
-    // 控件列表
-    let n = NCTRL;
-    let mut y = 60i32;
-    for i in 0..n {
-        let c = &CTRLS[i];
-        let color = if i == SELECTED { C_HL } else { C_INK };
-        // scale=2 时每个字符宽 16px，所有偏移都按 16 的倍数排布，避免重叠
-        let marker: &[u8] = if i == SELECTED { b">" } else { b" " };
-        draw_text(marker, 24, y, color, 2);       // x=24
-        draw_text(b"[", 24 + 16, y, color, 2);    // x=40
-        let digit = if i < 9 { b'1' + i as u8 } else { b'0' }; // 1..9，第10项显示0
-        draw_text(&[digit], 24 + 32, y, color, 2); // x=56
-        draw_text(b"]", 24 + 48, y, color, 2);    // x=72
-        draw_text(&c.label[..c.label_len], 24 + 80, y, color, 2); // x=104
-        y += 22;
+    // ---- 0. 背景 ----
+    vgrad(0, 0, w, h, 0x061018, 0x02050A);
+    draw_stars();
+    draw_draco();
+
+    // ---- 1. 顶部面板 ----
+    let bar = 48;
+    vgrad(0, 0, w, bar, 0x0E1F31, 0x081523);
+    fill_rect(0, bar, w, 1, 0x1D3D55);
+    dot(28, 24, 3, 0x54E3FF); dot(24, 31, 2, 0x7FF3FF);
+    dot(33, 32, 2, 0x54E3FF); dot(29, 38, 2, 0x3FB4D8);
+
+    let mut tx = draw_text(b"AAROS", 48, 16, 0x7FF3FF, 1);
+    draw_text("DracoKN 内核 v0.1".as_bytes(), tx + 14, 16, C_DIM, 1);
+
+    // 菜单: 终端(active) / 内核 / 包 / 星座
+    let mut mx = 320;
+    round_rect(mx - 8, 8, 2 * cw + 16, 32, 8, 0x54E3FF);
+    draw_text("终端".as_bytes(), mx, 16, 0x04121C, 1);
+    mx += 2 * cw + 16;
+    draw_text("内核".as_bytes(), mx + 8, 16, C_DIM, 1);
+    mx += 2 * cw + 8;
+    draw_text("包".as_bytes(), mx + 8, 16, C_DIM, 1);
+    mx += cw + 8;
+    draw_text("星座".as_bytes(), mx + 8, 16, C_DIM, 1);
+
+    // 右侧: 架构 pill + 身份 pill + 时钟
+    if w >= 1000 {
+        let mut rx = w - 16;
+        let clk = rtc_hhmm();
+        draw_text(&clk, rx - text_w(&clk), 16, 0x54E3FF, 1);
+        rx -= text_w(&clk) + 12;
+        let pw = text_w(b"user") + 16;
+        round_rect(rx - pw, 8, pw, 32, 16, 0x1A1628);
+        round_frame(rx - pw, 8, pw, 32, 16, 0x6C4BB0, 0x1A1628);
+        draw_text(b"user", rx - pw + 8, 16, 0xB597FC, 1);
+        rx -= pw + 10;
+        let arch = b"i386 / x86_64 UEFI";
+        let aw = text_w(arch) + 16;
+        round_rect(rx - aw, 8, aw, 32, 16, 0x0A2232);
+        round_frame(rx - aw, 8, aw, 32, 16, 0x1E4763, 0x0A2232);
+        draw_text(arch, rx - aw + 8, 16, 0x9FDCFF, 1);
     }
 
-    // 状态栏
-    let sy = FH as i32 - 48;
-    fill_rect(0, sy, FW as i32, 48, C_BAR);
-    draw_text(b"STATUS:", 16, sy + 8, C_CYAN, 1);
-    draw_text(&RESULT[..RESULT_LEN], 16 + 56, sy + 8, C_AMBER, 1);
-    draw_text(b"W/S select  |  number jump  |  ENTER run  (serial or PS/2)", 16, sy + 26, C_HL, 1);
+    // ---- 2. 主窗口 (控件列表) ----
+    let sidew = 300;
+    let mx0 = 24; let my0 = bar + 16;
+    let mw = w - mx0 - 24 - sidew - 16;
+    let mh = h - my0 - 44;
+    let mr = 12;
+
+    glow_rect(mx0, my0, mw, mh, mr, 0x54E3FF, 3);
+    round_rect(mx0, my0, mw, mh, mr, 0x0A1420);
+    round_frame(mx0, my0, mw, mh, mr, 0x1D3D55, 0x0A1420);
+
+    // 标题栏
+    let th = 40;
+    vgrad(mx0 + 1, my0 + 1, mw - 2, th - 1, 0x122437, 0x0A1725);
+    fill_rect(mx0 + 1, my0 + th, mw - 2, 1, 0x1D3D55);
+    dot(mx0 + 24, my0 + 20, 6, 0xFF5F7A);
+    dot(mx0 + 46, my0 + 20, 6, 0xFFC861);
+    dot(mx0 + 68, my0 + 20, 6, 0x39D3A0);
+    draw_text("draco-star — user@AAROS: /".as_bytes(), mx0 + 94, my0 + 12, 0xBFE6F5, 1);
+
+    let bg = "Ada × 汇编 × Rust".as_bytes();
+    let bgw = text_w(bg) + 20;
+    round_rect(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, 0x1A1628);
+    round_frame(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, 0x6C4BB0, 0x1A1628);
+    draw_text(bg, mx0 + mw - bgw, my0 + 12, 0xC6A8FF, 1);
+
+    // 正文: HTML 解析出的控件 (data-label + data-cmd)
+    let mut ty = my0 + th + 14;
+    let tx0 = mx0 + 24;
+    let row = 24;
+    let tmax = my0 + mh - 34;
+    let n = NCTRL;
+    if n == 0 {
+        draw_text("AAROS 桌面（没找到 aaros-control.html 控件）".as_bytes(), tx0, ty, C_AMBER, 1);
+        ty += row;
+        draw_text("Ada × 汇编 × Rust  ·  DracoKN 内核".as_bytes(), tx0, ty, 0xA97BFF, 1);
+    } else {
+        for i in 0..n {
+            if ty >= tmax { break; }
+            let c = &CTRLS[i];
+            let sel = i == SELECTED;
+            let col = if sel { C_HL } else { C_INK };
+            if sel {
+                round_rect(mx0 + 10, ty - 3, mw - 20, row - 2, 6, 0x0E2233);
+            }
+            // 编号
+            let digit = if i < 9 { b'1' + i as u8 } else { b'0' };
+            draw_text(&[digit], tx0, ty, col, 1);
+            draw_text(b".", tx0 + 8, ty, col, 1);
+            // label (HTML 的 data-label), 没有就用 cmd
+            let lab = &c.label[..c.label_len];
+            draw_text(lab, tx0 + 2 * 8 + 6, ty, col, 1);
+            // cmd 小字尾注
+            let cl = &c.cmd[..c.cmd_len];
+            draw_text(cl, tx0 + 2 * 8 + 6 + text_w(lab) + 16, ty, C_DIM, 1);
+            ty += row;
+        }
+    }
+
+    // 窗口底栏
+    let fy = my0 + mh - 30;
+    fill_rect(mx0 + 1, fy, mw - 2, 1, 0x1D3D55);
+    draw_text("就绪".as_bytes(), mx0 + 16, fy + 7, C_HL, 1);
+    draw_text("W/S 选择 · 数字直达 · ENTER 执行".as_bytes(), mx0 + 16 + 2 * cw + 10, fy + 7, C_DIM, 1);
+
+    // ---- 3. 右侧栏 ----
+    let sxr = mx0 + mw + 16;
+    let sw = if sxr + sidew > w - 8 { w - 8 - sxr } else { sidew };
+    if sw > 120 {
+        let mut syy = my0;
+        let pad = 14;
+
+        // 卡片 1: 系统
+        let ch1 = 152;
+        card(sxr, syy, sw, ch1, "系统".as_bytes());
+        let kv: [(&[u8], &[u8]); 4] = [
+            ("发行版".as_bytes(), b"AAROS"),
+            ("内核".as_bytes(), b"DracoKN v0.1"),
+            ("架构".as_bytes(), b"i386 / x86_64"),
+            ("包管理".as_bytes(), b"Draco Star"),
+        ];
+        for i in 0..4 {
+            draw_text(kv[i].0, sxr + pad, syy + 42 + i as i32 * 26, C_DIM, 1);
+            draw_text(kv[i].1, sxr + pad + 3 * cw + 8, syy + 42 + i as i32 * 26, C_INK, 1);
+        }
+        syy += ch1 + 10;
+
+        // 卡片 2: 快捷 (对应 HTML 的控件命令)
+        let ch2 = 132;
+        card(sxr, syy, sw, ch2, "快捷".as_bytes());
+        let qb: [&[u8]; 6] = [b"version", b"nic", b"calc", b"time", b"mem", b"help"];
+        let mut bx = sxr + pad; let mut by = syy + 40;
+        for i in 0..6 {
+            let bw = text_w(qb[i]) + 14;
+            if bx + bw > sxr + sw - 10 { bx = sxr + pad; by += 30; }
+            round_rect(bx, by, bw, 24, 7, 0x0E2233);
+            round_frame(bx, by, bw, 24, 7, 0x1E4763, 0x0E2233);
+            draw_text(qb[i], bx + 7, by + 2, 0x9FDCFF, 1);
+            bx += bw + 6;
+        }
+        syy += ch2 + 10;
+
+        // 卡片 3: 状态 (CPU/MEM/UART 条)
+        let ch3 = h - 44 - syy;
+        if ch3 > 80 {
+            card(sxr, syy, sw, ch3, "状态".as_bytes());
+            let nm: [&[u8]; 3] = [b"CPU", b"MEM", b"UART"];
+            let pct: [i32; 3] = [18, 34, 6];
+            for i in 0..3 {
+                let yy = syy + 46 + i as i32 * 24;
+                draw_text(nm[i], sxr + pad, yy, C_DIM, 1);
+                let bx2 = sxr + pad + text_w(nm[i]) + 8;
+                let bw2 = sxr + sw - 12 - bx2;
+                round_rect(bx2, yy + 5, bw2, 8, 4, 0x12283A);
+                let mut fillw = bw2 * pct[i] / 100;
+                if fillw < 4 { fillw = 4; }
+                round_rect(bx2, yy + 5, fillw, 8, 4, C_HL);
+            }
+            draw_text(b"Draco Star 2.0.0", sxr + pad, syy + ch3 - 22, 0x2E5468, 1);
+        }
+    }
+
+    // ---- 4. 底部 Dock / 状态栏 ----
+    let dy = h - 40;
+    vgrad(0, dy, w, 40, 0x0A1726, 0x050D18);
+    fill_rect(0, dy, w, 1, 0x1D3D55);
+    dot(26, dy + 20, 6, 0x54E3FF);
+    dot(62, dy + 20, 5, 0x3A6C86);
+    dot(96, dy + 20, 5, 0x3A6C86);
+    dot(130, dy + 20, 5, 0x3A6C86);
+
+    let ver = "AAROS · DracoKN v0.1 · Draco Star 2.0.0".as_bytes();
+    draw_text(ver, w - 16 - text_w(ver), dy + 12, C_DIM, 1);
+    // 状态: 最近一条命令结果 (替代 就绪)
+    let st: &[u8] = &RESULT[..RESULT_LEN];
+    draw_text(st, 160, dy + 12, C_HL, 1);
 }
 
 // ---------------- 入口 ----------------

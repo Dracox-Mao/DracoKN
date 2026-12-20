@@ -5,6 +5,71 @@
 
 ---
 
+## 2026-12-20 (深夜) · 方案 A — 把 KIOSK 桌面搬进内核 (`htmlctl.rs`)，64 位 ISO 去掉 KIOSK.EFI ✅
+
+> 动机：KIOSK.EFI 画得好看但**执行不了命令**，`htmlctl.rs` 能执行命令但画得简陋。
+> 把 KIOSK 的视觉（思源黑体 16px CJK + 8px ASCII、渐变/星点/天龙座、面板/圆角窗/卡片/Dock）
+> 移植进内核，**删掉 KIOSK.EFI 这一层** —— 内核自绘桌面 + 真实命令执行。
+
+### 改动
+
+| 文件 | 内容 |
+|---|---|
+| `tools/kiosk_cjk_to_rs.py` | **新增**：把 `boot/efi/kiosk_cjk.h`（C 字模表）转成 `kernel/htmlctl_font.rs` |
+| `kernel/htmlctl_font.rs` | **新增（自动生成，864 KB）**：`CJK_CP[6768]` / `CJK_BIT[6768][16] (u16)` / `ASCII_BIT[95][16] (u8)` / `cjk_lookup()` |
+| `kernel/htmlctl.rs` | **重写渲染**：删 `FONT8`/`put_ascii`；`draw_text` 走 UTF-8 解码 → ASCII 8x16 / CJK 16x16；新增 `vgrad/round_rect/round_frame/glow_rect/dot/draw_stars/draw_draco/card/rtc_hhmm/text_w`；`draw_panel` 改为 **KIOSK 同款桌面**（顶栏：时钟走 CMOS RTC；窗口：10 个 HTML `data-cmd` 控件列表带选中高亮 + label + cmd 尾注；右侧 系统/快捷/状态 三卡片；底部 Dock + 状态栏显示最近 `RESULT`） |
+| `kernel/htmlctl.rs` `fill_rect` | **性能优化**：裁剪一次 + word 算一次 + 逐行写（draw_panel 从 >30s 降到 <14s） |
+| `x64/bootx64_64.c` | 删 `try_launch_kiosk()` 及调用（不再 LoadImage KIOSK） |
+| `x64/mkiso64.sh` | 不再编译/打 KIOSK.EFI，不再放 `boot/aaros.html`；ESP 只有 BOOTX64.EFI + dracokn64.bin + aaros-control.html |
+
+### 验证（QEMU/OVMF 1280×800）
+
+- 启动 → 内核 `htmlctl_main` → 桌面完整渲染（14s 内）：顶栏时钟 `09:21`、窗口标题 `draco-star — user@AAROS: /`、
+  10 控件列表（第 1 条是 HTML 的 `data-cmd="..."` 占位）、右栏三卡片、Dock、底部 `READY: select a control...`
+- 串口注入 `3` → `[HTMLCTL] exec: [nic]` → `NIC vendor=0x8086 device=0x100E / MAC 52:54:00:12:34:56`
+  → 屏幕高亮行移到第 3 条、状态栏显示 `NIC: e1000 found, MAC read OK`，**0 panic**
+- `dist/dracokn64.bin` 1,254,880 B（含 864 KB 字库）；`dist/DracoKN64.iso` 36,020,224 B
+- ESP 内容：`BOOTX64.EFI` / `dracokn64.bin` / `aaros-control.html`（无 KIOSK.EFI）
+
+### 注意
+
+- 已知：第 1 个控件显示 `....` — 因为 `web/aaros-control.html` 里第一条 `data-cmd="..."` 是个占位。
+- 32 位 ISO 仍走 `KIOSK.EFI`（32 位内核没搬桌面）——方案 A 只动了 64 位主线。
+
+---
+
+## 2026-12-20 (晚·返修) · v1.4.1 返修 — KIOSK ASCII 改 8x16 半角字模（英文不再稀疏）🚧
+
+> 输入：`shared-1798a8a7.gz`（`dracokn-v1.4.1-changed-src`，3 个文件）。
+> 已合并到工作区 + 重建 32/64 位 ISO + QEMU 截图验证。
+
+### 返修改了什么
+
+| 文件 | 改动 |
+|---|---|
+| `boot/efi/kiosk.c` | **ASCII 改走 8x16 半角字模**（`draw_glyph8`，`KIOSK_ASCII_BIT[95][16]`，每行 uint8_t）；`draw_text` 改为 ASCII 步进 8px、CJK 步进 16px；`text_width` 同步；状态条左侧改 `text_width(nm[i])` 动态算 |
+| `boot/efi/kiosk_cjk.h` | 拆成两张表：CJK `KIOSK_CJK_BIT[N][16]`（6768 字，只有非 ASCII）+ ASCII `KIOSK_ASCII_BIT[95][16]`（0x20..0x7E）。CJK 源仍思源黑体；ASCII 源 Noto Sans Mono Bold 13px |
+| `tools/gen_kiosk_cjk.py` | 新增 `render_ascii()`（8x16，固定原点不居中）、`find_ascii_font()`、ASCII 字体候选（NotoSansMono → DejaVuSansMono → web/fonts/UbuntuSansMono-Bold） |
+
+### ⚠️ 返修包里删掉了「按任意键退出 KIOSK」
+
+- 我 v1.4.1 加的 `SIMPLE_INPUT_PROTOCOL` / `ReadKeyStroke` 退出逻辑 **被返修版删除**，
+  KIOSK 恢复成 `while (1) pause` 常驻（与 v1.3.5 语义一致）。
+- 结果：**64 位 ISO 进 KIOSK 后，64 位内核 + HTML 控制面永远进不去**
+  （`x64/bootx64_64.c` 的 `try_launch_kiosk()` 还在，但 KIOSK 不返回）。
+- 32 位 ISO 同样常驻（`launch_desktop()` 跑完 KIOSK 才走内核）。
+- **有待主人决定**：保持返修样（常驻）还是把「按键退出回落内核」补回来（64 位才用得到控制面）。
+
+### 验证（QEMU/OVMF 1280×800）
+
+- `clang ... kiosk.c` 编译通过（0 error）
+- `sh x64/mkiso64.sh` / `sh scripts/mkiso.sh` 均 rc=0
+- 64 位 ISO：`[desktop] launching…KIOSK.EFI → [kiosk] framebuffer ready`（截图：ASCII 紧凑、中文清晰、无裁切/叠字）
+- 32 位 ISO：与 64 位 **同一张桌面截图（md5 相同 `61e13b1e…`）**
+- 返修档 32/64 位 ISO 均 17:13 重建；`dist/DracoKN.iso` 35,919,872 B、`dist/DracoKN64.iso` 35,747,840 B
+
+---
+
 ## 2026-12-20 (晚) · v1.4.1 — 带桌面的 ISO（32 位 + 64 位）+ 美化 HTML 桌面 + KIOSK 用思源黑体中文字形 ✅
 
 > 状态：**已完工并发布 v1.4.1（prerelease / experimental，`.1 = 嵌套 GUI 实验版`）**。

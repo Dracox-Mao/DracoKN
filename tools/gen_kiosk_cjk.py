@@ -10,8 +10,9 @@
   - KIOSK_CJK_CP[]  : 码点数组 (升序)
   - KIOSK_CJK_BIT[] : 每字 16 字节 (每字节一行, bit7 = 最左)
 
-字集 = ASCII 0x20..0x7E + GB2312 常用汉字(6763) + kiosk.c 文案 +
-       HTML <pre id=kiosk> 里的字符 + --extra 追加的字符。
+字集 = CJK 表: GB2312 常用汉字(6763) + KIOSK 文案/HTML 里的非 ASCII 字符
+       ASCII 表: 0x20..0x7E 单独一套 8x16 半角字模 (等宽, 紧凑)
+       ASCII 与 CJK 分离后, 终端英文按 8px 步进 (不再每字母占 16px 显得稀疏)。
 
 用法:
   python3 tools/gen_kiosk_cjk.py                 # 默认: 含 GB2312 全部常用汉字
@@ -49,6 +50,26 @@ FONT_INDEX = 2          # Noto Sans CJK SC Regular
 FONT_SIZE = 15          # 15px 在 16x16 框里刚好放得下
 GW = GH = 16
 
+# ASCII 半角字模: 无衬线等宽字体, 8x16 (宽8px, 高16px 与 CJK 同高)
+# 用 Noto Sans Mono Bold: size=13 时每字 advance≈7.8px、bbox 宽恰为 8px,
+# 天然等宽对齐; Ubuntu Sans Mono 有衬线, 栅格化到 8px 时 i/1 等会断笔错位, 故弃用。
+ASCII_FONT_CANDIDATES = [
+    '/usr/share/fonts/truetype/noto/NotoSansMono-Bold.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf',
+    os.path.join(ROOT, 'web', 'fonts', 'UbuntuSansMono-Bold.ttf'),
+]
+ASCII_SIZE = 13         # 13px: 每字 8px 宽、8~11px 高, 正好塞进 8x16
+AW = 8                  # ASCII 字宽像素 (半角)
+AGH = 16                # ASCII 字高像素 (与 CJK 同高, 基线一致)
+
+def find_ascii_font():
+    for p in ASCII_FONT_CANDIDATES:
+        if os.path.isfile(p):
+            return p
+    raise SystemExit('找不到等宽字体 (Noto Sans Mono / DejaVu Sans Mono)')
+
+ASCII_FONT = find_ascii_font()
+
 # KIOSK 桌面 UI 文案 (中文) —— 与 boot/efi/kiosk.c 中 draw_text 字面量保持一致
 UI_TEXTS = [
     "AAROS", "DracoKN 内核 v0.1", "终端", "内核", "包", "星座",
@@ -75,8 +96,9 @@ def gb2312_hanzi():
 
 
 def collect_chars(level='full'):
-    """level='full': 含 GB2312 常用汉字; 'core': 仅 KIOSK 文案用到的字。"""
-    chars = set(chr(c) for c in range(0x20, 0x7F))
+    """返回 CJK 表字符 (非 ASCII)。ASCII 单独走 8x16 半角表。
+    level='full': 含 GB2312 常用汉字; 'core': 仅 KIOSK 文案用到的字。"""
+    chars = set()
     for t in UI_TEXTS:
         chars.update(t)
     # HTML kiosk splash
@@ -97,7 +119,8 @@ def collect_chars(level='full'):
     # 常用汉字集 (默认开启)
     if level != 'core':
         chars |= gb2312_hanzi()
-    return sorted(c for c in chars if ord(c) >= 0x20 and c not in '\n\r')
+    # CJK 表只保留非 ASCII (ASCII 走单独的半角表); 排除空白
+    return sorted(c for c in chars if ord(c) > 0x7E and c not in '\n\r \t')
 
 
 def render(ch, font):
@@ -121,6 +144,24 @@ def render(ch, font):
     return rows
 
 
+def render_ascii(ch, font):
+    """8x16 半角字形: 每行 8 bit (bit7=最左), uint8_t 行。
+    等宽字体 bbox 宽恰为 8px, 固定原点 (0,0) 绘制即天然对齐, 不做墨迹居中
+    (居中会把 i/1 等窄字形推偏, 与相邻字母基线错位)。"""
+    im = Image.new('L', (AW, AGH), 0)
+    d = ImageDraw.Draw(im)
+    d.text((0, 0), ch, font=font, fill=255)
+    px = im.load()
+    rows = []
+    for r in range(AGH):
+        b = 0
+        for c in range(AW):
+            if px[c, r] > 110:
+                b |= (0x80 >> c)
+        rows.append(b)
+    return rows
+
+
 def main():
     extra = ''
     if '--extra' in sys.argv:
@@ -132,16 +173,19 @@ def main():
             raise SystemExit('--level 只接受 full 或 core')
     chars = collect_chars(level)
     if extra:
-        chars = sorted(set(chars) | set(extra))
+        chars = sorted(set(chars) | set(extra) | (set(extra) - set('\n\r \t')))
     font = ImageFont.truetype(FONT_TTC, FONT_SIZE, index=FONT_INDEX)
+    ascii_font = ImageFont.truetype(ASCII_FONT, ASCII_SIZE)
 
     out = []
     out.append('/* 自动生成: tools/gen_kiosk_cjk.py — 不要手改 */')
-    out.append('/* 字形来源: Noto Sans CJK SC (思源黑体) — SIL Open Font License 1.1 */')
-    out.append('/* © 2014-2021 Adobe (http://www.adobe.com/) */')
+    out.append('/* CJK 字形: Noto Sans CJK SC (思源黑体) — SIL Open Font License 1.1 */')
+    out.append('/* ASCII 字形: Noto Sans Mono Bold — SIL Open Font License 1.1 */')
     out.append('#ifndef KIOSK_CJK_H')
     out.append('#define KIOSK_CJK_H')
     out.append('#include <stdint.h>')
+
+    # ---- CJK 表 (16x16, uint16_t 行) ----
     out.append('#define KIOSK_CJK_GW %d' % GW)
     out.append('#define KIOSK_CJK_GH %d' % GH)
     out.append('#define KIOSK_CJK_N %d' % len(chars))
@@ -159,11 +203,23 @@ def main():
         rows = render(c, font)
         out.append('  { ' + ','.join('0x%04X' % b for b in rows) + ' }, /* %s */' % c)
     out.append('};')
+
+    # ---- ASCII 表 (8x16 半角, uint8_t 行, 索引 = cp - 0x20) ----
+    out.append('#define KIOSK_ASCII_GW %d' % AW)
+    out.append('#define KIOSK_ASCII_GH %d' % AGH)
+    out.append('#define KIOSK_ASCII_N 95   /* 0x20..0x7E */')
+    out.append('static const uint8_t KIOSK_ASCII_BIT[95][%d] = {' % AGH)
+    for cp in range(0x20, 0x7F):
+        ch = chr(cp)
+        rows = render_ascii(ch, ascii_font)
+        out.append('  { ' + ','.join('0x%02X' % b for b in rows) + ' }, /* %s */' % (
+            ch if ch != '\\' else '\\\\'))
+    out.append('};')
     out.append('#endif')
     dest = os.path.join(ROOT, 'boot', 'efi', 'kiosk_cjk.h')
     with open(dest, 'w', encoding='utf-8') as f:
         f.write('\n'.join(out) + '\n')
-    print('wrote %s : %d glyphs' % (dest, len(chars)))
+    print('wrote %s : %d CJK glyphs + 95 ASCII glyphs' % (dest, len(chars)))
 
 
 if __name__ == '__main__':

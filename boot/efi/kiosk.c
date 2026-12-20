@@ -74,15 +74,6 @@ typedef struct {
 } EFI_SYSTEM_TABLE;
 
 typedef struct {
-    uint16_t ScanCode; CHAR16 UnicodeChar;
-} EFI_INPUT_KEY;
-typedef struct {
-    EFI_STATUS (EFIAPI *Reset)(void *This, uint8_t ExtendedVerification);
-    EFI_STATUS (EFIAPI *ReadKeyStroke)(void *This, EFI_INPUT_KEY *Key);
-    void *WaitForKey;
-} SIMPLE_INPUT_PROTOCOL;
-
-typedef struct {
     uint32_t Version; uint32_t HorizontalResolution; uint32_t VerticalResolution;
     uint32_t PixelFormat; uint32_t PixelInformation[4];
     uint32_t PixelsPerScanLine;
@@ -187,6 +178,18 @@ static void draw_glyph16(const uint16_t *bits, int x, int y, uint32_t rgb, int s
     }
 }
 
+/* ASCII 半角 8x16 字形: 索引 = cp - 0x20, 每行 uint8_t (bit7=最左) */
+static void draw_glyph8(uint32_t cp, int x, int y, uint32_t rgb, int s) {
+    if (cp < 0x20 || cp > 0x7E) return;
+    const uint8_t *bits = KIOSK_ASCII_BIT[cp - 0x20];
+    for (int r = 0; r < KIOSK_ASCII_GH; r++) {
+        uint8_t row = bits[r];
+        if (!row) continue;
+        for (int c = 0; c < KIOSK_ASCII_GW; c++)
+            if (row & (0x80 >> c)) fill_rect(x + c * s, y + r * s, s, s, rgb);
+    }
+}
+
 /* UTF-8 解码: 返回字节数, *cp 输出码点 */
 static int utf8_decode(const unsigned char *s, uint32_t *cp) {
     if (s[0] < 0x80) { *cp = s[0]; return 1; }
@@ -201,30 +204,41 @@ static int utf8_decode(const unsigned char *s, uint32_t *cp) {
     *cp = '?'; return 1;
 }
 
-/* 统一 draw_text: 全部走 16x16 思源黑体点阵 (ASCII + CJK 同基线)
-   返回结束时的 x。scale=1 -> 每字 16px 宽。 */
+/* 统一 draw_text: ASCII 走 8x16 半角表(8px), CJK 走 16x16 思源黑体表(16px)。
+   两表同为 16px 高, 基线一致; 英文不再每字母占 16px 而显得稀疏。
+   返回结束时的 x。 */
 static int draw_text(const char *s, int x, int y, uint32_t rgb, int scale) {
     int cx = x;
     const unsigned char *p = (const unsigned char *)s;
-    int adv = KIOSK_CJK_GW * scale;
-    while (*p && cx < (int)gW - adv) {
+    while (*p) {
         uint32_t cp;
         int n = utf8_decode(p, &cp);
-        const uint16_t *bits = cjk_lookup(cp);
-        if (bits) draw_glyph16(bits, cx, y, rgb, scale);
-        else if (cp >= 0x80) put_cjk(cx, y, rgb, scale);   /* 字库外: 退化方块 */
+        int adv;
+        if (cp >= 0x20 && cp <= 0x7E) {          /* ASCII: 半角 8px */
+            if (cp != ' ') draw_glyph8(cp, cx, y, rgb, scale);
+            adv = KIOSK_ASCII_GW * scale;
+        } else {                                  /* CJK / 其它: 全角 16px */
+            const uint16_t *bits = cjk_lookup(cp);
+            if (bits) draw_glyph16(bits, cx, y, rgb, scale);
+            else if (cp >= 0x80) put_cjk(cx, y, rgb, scale);  /* 字库外: 退化方块 */
+            adv = KIOSK_CJK_GW * scale;
+        }
+        if (cx >= (int)gW) break;
         cx += adv;
         p += n;
     }
     return cx;
 }
 
-/* 文本宽度 (像素) */
+/* 文本宽度 (像素): ASCII 8px + CJK 16px, 与 draw_text 步进严格一致 */
 static int text_width(const char *s, int scale) {
-    int n = 0;
+    int w = 0;
     const unsigned char *p = (const unsigned char *)s;
-    while (*p) { uint32_t cp; int k = utf8_decode(p, &cp); p += k; n++; }
-    return n * KIOSK_CJK_GW * scale;
+    while (*p) {
+        uint32_t cp; int k = utf8_decode(p, &cp); p += k;
+        w += (cp >= 0x20 && cp <= 0x7E) ? KIOSK_ASCII_GW : KIOSK_CJK_GW;
+    }
+    return w * scale;
 }
 
 /* ---------------- 桌面 UI 绘制原语 ---------------- */
@@ -675,7 +689,7 @@ EFI_STATUS EFIAPI kiosk_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *ST) {
             for (int i = 0; i < 3; i++) {
                 int yy = syy + 46 + i * 24;
                 draw_text(nm[i], sxr + pad, yy, 0x5D8199, 1);
-                int bx2 = sxr + pad + 4 * CW + 6, bw2 = sxr + sw - 12 - bx2;
+                int bx2 = sxr + pad + text_width(nm[i], 1) + 8, bw2 = sxr + sw - 12 - bx2;
                 round_rect(bx2, yy + 5, bw2, 8, 4, 0x12283A);
                 int fillw = bw2 * pct[i] / 100;
                 if (fillw < 4) fillw = 4;
@@ -700,17 +714,7 @@ EFI_STATUS EFIAPI kiosk_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *ST) {
     draw_text("就绪", 160, dy + 12, 0x39D3A0, 1);
 
     /* 注意：不要把 ConOut 提示放在这里（绘制之后）——它会盖在 framebuffer 画面上。
-       启动标记已在绘制前输出；此处只保留等待循环。
-       按任意键 → 退出 kiosk，bootloader 会接着走内核 (64 位 → ELF64 + HTML 控制面)。 */
-    if (ST->ConIn) {
-        SIMPLE_INPUT_PROTOCOL *inp = (SIMPLE_INPUT_PROTOCOL *)ST->ConIn;
-        for (;;) {
-            EFI_INPUT_KEY key;
-            if (inp->ReadKeyStroke(ST->ConIn, &key) == EFI_SUCCESS) break;
-            __asm__ volatile("pause");
-        }
-    } else {
-        while (1) { __asm__ volatile("pause"); }
-    }
+       启动标记已在绘制前输出；此处只保留等待循环。 */
+    while (1) { __asm__ volatile("pause"); }
     return 0;
 }
