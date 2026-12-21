@@ -50,6 +50,28 @@ Serial output sample:
 [DRV] kbd: 中文布局示例 ni->你  hao->好
 ```
 
+## ⚠️ v1.4.3 — 实机键盘扫描码集修复 + PS/2 鼠标驱动 + 硬件信息 + 三主题（2026-12-21 · prerelease）
+
+- **Real-hardware keyboard fix**: `draco_kbd_init()` now probes the active scancode set (`0xF0 0x00`),
+  forces **Set 1** (`0xF0 0x01`) when possible, and falls back to a Set-2 normaliser
+  (`normalize_scancode`) for keyboards that refuse the switch. Previously `poll_input()` decoded
+  **Set 1 only** while bare-metal BIOS/UEFI firmware typically leaves the keyboard in **Set 2** —
+  so digits `1–9`, `W/S`, `Enter` and `T` did nothing on real machines although QEMU worked.
+  `poll_input()` also handles the `E0` (extended) and `F0` (Set-2 break) prefixes now.
+- **PS/2 mouse driver (new `kernel/drivers/mouse.rs`)**: 8042 aux-port init → reset → `0xF4`
+  streaming; polling packet parser (`0x64` bit5 selects mouse bytes) → cursor, left-click
+  rising edge. The kernel desktop draws a classic arrow and **left-clicking a control row runs
+  its command**. `poll_input()` skips mouse bytes (`0x64` bit5) so packets never reach the
+  keyboard decoder.
+- **Hardware enumeration (new `kernel/drivers/hw.rs`)**: CPUID vendor/family/model/cores,
+  CMOS conventional+extended memory, ATA channel presence, GOP framebuffer, NIC/MAC, RTC.
+  New kernel commands `hwinfo` / `cpu` print a full `[HWINFO]` report on the serial port.
+- **Three themes** (`theme` command or the `◐` pill in the HTML desktop): deep ocean (default) /
+  sakura pink / pure white. Kernel palette + `web/style.css` variables (`body[data-theme=...]`).
+- Builds: 32-bit `dracokn.bin` 1,071,572 B (check-serial **OK 58 lines**), `DracoKN.iso` 36,175,872 B;
+  64-bit `dracokn64.bin` 1,278,856 B, `DracoKN64.iso` 36,288,512 B.
+- QEMU/OVMF (64-bit ISO): `[KBD] scanset=1`, `[MOUSE] init=1`, theme switch → sakura, 0 panic.
+
 ## ⚠️ v1.4.2 — status ambient lights + **32-bit deprecation notice** (2026-12-20 · prerelease)
 
 - HTML desktop: window lights are now **status lights** — green = ready, **yellow = running** (blinks),
@@ -237,6 +259,23 @@ MIT License
 >   + 串口二进制乱码，位置精确落在 `call draco_ada_boot` 之后。
 > - ⚙️ `scripts/build.sh` 新增 `NATIVE=1`（默认）分支；`NATIVE=0` 保留旧沙箱直译路径作回退。
 > - 📋 详见 `PROGRESS.md`「2026-12-13 · x86 真机窗口」章节。
+
+## ⚠️ v1.4.3 — 实机键盘扫描码集修复 + PS/2 鼠标驱动 + 硬件信息 + 三主题（2026-12-21 · prerelease）
+
+- **实机键盘修复**：`draco_kbd_init()` 现在先探测当前扫描码集（`0xF0 0x00`），能切就强制 **Set 1**
+  （`0xF0 0x01`），切不动的键盘走 Set-2 归一化（`normalize_scancode`）。此前 `poll_input()`
+  **只按 Set 1 解码**，而实机 BIOS/UEFI 常把键盘留在 **Set 2** → 实机数字键 `1–9`、`W/S`、`Enter`、
+  `T` 全失效而 QEMU 正常。`poll_input()` 也补了 `E0`（扩展键）/ `F0`（Set-2 松键）前缀处理。
+- **PS/2 鼠标驱动（新增 `kernel/drivers/mouse.rs`）**：8042 辅助端口初始化 → 复位 → `0xF4` 开上报；
+  轮询解析 3 字节包（`0x64` bit5 区分鼠标数据）→ 光标坐标 + 左键按沿。内核桌面绘制箭头，
+  **左键点击控件行即执行该命令**；`poll_input()` 跳过鼠标字节，不再与键盘串包。
+- **硬件信息读取（新增 `kernel/drivers/hw.rs`）**：CPUID 厂商/家族/型号/核心数、CMOS 常规+扩展内存、
+  ATA 通道、GOP framebuffer、NIC/MAC、RTC。新内核命令 `hwinfo` / `cpu` 在串口打印完整 `[HWINFO]` 报告。
+- **三主题**（`theme` 命令或 HTML 桌面 `◐` 胶囊）：深海极光（默认）/ 樱粉 / 纯白；内核调色板 +
+  `web/style.css` 变量（`body[data-theme=...]`）。
+- 构建产物：32 位 `dracokn.bin` 1,071,572 B（check-serial **OK 58 行**）、`DracoKN.iso` 36,175,872 B；
+  64 位 `dracokn64.bin` 1,278,856 B、`DracoKN64.iso` 36,288,512 B。
+- QEMU/OVMF（64 位 ISO）：`[KBD] scanset=1`、`[MOUSE] init=1`、主题切到 sakura、0 panic。
 
 ## ⚠️ v1.4.2 — 状态氛围灯 + **32 位支持放弃声明**（2026-12-20 · prerelease）
 

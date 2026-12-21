@@ -283,7 +283,11 @@ unsafe fn parse_controls(html: &[u8]) -> usize {
 }
 
 // ---------------- 输入 (PS/2 + 串口) ----------------
-// 返回规整字符: b'w'=上 b's'=下 b'\n'=执行 b'1'..'9'=直达
+// 返回规整字符: b'w'=上 b's'=下 b'\n'=执行 b'1'..'9'=直达 b't'=主题
+// PS/2 解析状态: E0 扩展键前缀 / F0 Set2 松键前缀
+static mut KB_EXT: bool = false;
+static mut KB_BREAK: bool = false;
+
 unsafe fn poll_input() -> Option<u8> {
     // 16550 串口: 测试脚本可通过 stdin 注入
     if inb(0x3F8 + 5) & 1 != 0 {
@@ -293,15 +297,29 @@ unsafe fn poll_input() -> Option<u8> {
         if c == b'\r' { return Some(b'\n'); }
         return Some(c);
     }
-    // PS/2 8042: 真实键盘
-    if inb(0x64) & 1 != 0 {
+    // PS/2 8042: 读状态寄存器 — bit5=1 表示输出缓冲里的字节来自鼠标(辅助端口),
+    // 交给 draco_mouse_poll() 处理, 键盘这里直接跳过 (否则鼠标包会被当扫描码)。
+    let st = inb(0x64);
+    if st & 0x20 != 0 { return None; }
+    if st & 1 != 0 {
         let sc = inb(0x60);
-        if sc & 0x80 != 0 { return None; } // 松键
-        return match sc {
-            0x48 => Some(b'w'), // Up
-            0x50 => Some(b's'), // Down
-            0x1C => Some(b'\n'), // Enter
-            0x02..=0x0A => Some(b'1' + (sc - 0x02)), // 1..9
+        // 扩展键前缀
+        if sc == 0xE0 { KB_EXT = true; return None; }
+        // Set2 松键前缀: 后面跟的 make code 是松键, 丢弃
+        if sc == 0xF0 { KB_BREAK = true; return None; }
+        let ext = KB_EXT;
+        let brk = KB_BREAK;
+        KB_EXT = false;
+        KB_BREAK = false;
+        if brk { return None; }
+        let set2 = crate::drivers::kbd::draco_kbd_scanset() == 2;
+        let code = crate::drivers::kbd::normalize_scancode(sc, ext, set2);
+        return match code {
+            0x148 | 0x048 => Some(b'w'), // Up (扩展 0x48)
+            0x150 | 0x050 => Some(b's'), // Down (扩展 0x50)
+            0x1C => Some(b'\n'),         // Enter
+            0x14 => Some(b't'),          // T = 切换主题
+            0x02..=0x0A => Some(b'1' + (code as u8 - 0x02)), // 1..9
             _ => None,
         };
     }
@@ -325,6 +343,63 @@ unsafe fn cmos_read(reg: u8) -> u8 {
     inb(0x71)
 }
 fn bcd2dec(v: u8) -> u8 { ((v >> 4) * 10) + (v & 0x0F) }
+
+/// 打印完整硬件信息报告到串口 (硬件信息读取与呈现)
+unsafe fn hwinfo_report() {
+    use crate::drivers::hw;
+    let c = hw::cpu_info();
+    uart_puts(b"[HWINFO] === AAROS Hardware Enumeration ===\r\n");
+
+    // CPU: 厂商 + 家族/型号/步进 + 逻辑核心
+    uart_puts(b"[CPU] vendor  : ");
+    let mut k = 0usize;
+    while k < 12 && c.vendor[k] != 0 { uart_putc(c.vendor[k]); k += 1; }
+    uart_puts(b"\r\n[CPU] family  : "); uart_put_u32(c.family);
+    uart_puts(b" model "); uart_put_u32(c.model);
+    uart_puts(b" stepping "); uart_put_u32(c.stepping); uart_puts(b"\r\n");
+    uart_puts(b"[CPU] cores   : "); uart_put_u32(c.logical_cpus);
+    uart_puts(b" max-leaf "); uart_put_hex(c.max_leaf); uart_puts(b"\r\n");
+
+    // 内存: CMOS 常规 + 扩展
+    let m = hw::mem_info();
+    uart_puts(b"[MEM] conventional "); uart_put_u32(m.conventional_kb); uart_puts(b" KB\r\n");
+    uart_puts(b"[MEM] extended     "); uart_put_u32(m.extended_kb); uart_puts(b" KB\r\n");
+    uart_puts(b"[MEM] total ~      "); uart_put_u32(m.total_kb); uart_puts(b" KB\r\n");
+
+    // 显卡 / framebuffer
+    uart_puts(b"[GPU] GOP framebuffer "); uart_put_u32(FW); uart_putc(b'x'); uart_put_u32(FH);
+    uart_puts(b" @ "); uart_put_hex(FB as u32); uart_puts(b"\r\n");
+
+    // 磁盘
+    let d = hw::disk_info();
+    uart_puts(b"[DISK] ATA primary   master=");
+    uart_puts(if d.primary_master { b"present\r\n" } else { b"none\r\n" });
+    uart_puts(b"[DISK] ATA primary   slave =");
+    uart_puts(if d.primary_slave { b"present\r\n" } else { b"none\r\n" });
+    uart_puts(b"[DISK] ATA secondary master=");
+    uart_puts(if d.secondary_master { b"present\r\n" } else { b"none\r\n" });
+
+    // 网卡
+    if crate::drivers::nic::draco_nic_init() != 0 {
+        let id = crate::drivers::nic::draco_nic_id();
+        uart_puts(b"[NIC] vendor="); uart_put_hex((id >> 16) & 0xFFFF);
+        uart_puts(b" device="); uart_put_hex(id & 0xFFFF); uart_puts(b"\r\n");
+        let mut mac = [0u8; 6];
+        crate::drivers::nic::draco_nic_read_mac(mac.as_mut_ptr());
+        uart_puts(b"[NIC] MAC ");
+        for i in 0..6 { uart_put_hex2(mac[i]); if i < 5 { uart_putc(b':'); } }
+        uart_puts(b"\r\n");
+    } else {
+        uart_puts(b"[NIC] no card found\r\n");
+    }
+
+    // 时钟
+    let s = bcd2dec(cmos_read(0x00));
+    let mi = bcd2dec(cmos_read(0x02));
+    let h = bcd2dec(cmos_read(0x04));
+    uart_puts(b"[RTC] "); uart_put_hex2(h); uart_putc(b':'); uart_put_hex2(mi); uart_putc(b':'); uart_put_hex2(s);
+    uart_puts(b"\r\n[HWINFO] === end ===\r\n");
+}
 
 /// 执行一条命令。cmd 来自 HTML data-cmd。
 unsafe fn run_cmd(cmd: &[u8]) {
@@ -371,8 +446,21 @@ unsafe fn run_cmd(cmd: &[u8]) {
         uart_put_u32(bi.fb_height); uart_puts(b" @ "); uart_put_hex(bi.fb_base as u32);
         uart_puts(b"\r\n");
         set_result(b"MEM: GOP framebuffer mapped");
+    } else if cmd == b"cpu" || cmd == b"cpuid" || cmd == b"hwinfo" {
+        hwinfo_report();
+        if cmd == b"hwinfo" { set_result(b"HWINFO: hardware report printed"); }
+        else { set_result(b"CPU: identification printed"); }
+    } else if cmd == b"theme" {
+        THEME = (THEME + 1) % 3;
+        uart_puts(b"[THEME] switch to "); uart_puts(theme_name()); uart_puts(b"\r\n");
+        let r: &[u8] = match THEME {
+            1 => b"THEME: sakura pink applied",
+            2 => b"THEME: pure white applied",
+            _ => b"THEME: deep ocean applied",
+        };
+        set_result(r);
     } else if cmd == b"clear" {
-        unsafe { fill_rect(0, 0, FW as i32, FH as i32, 0x050A12); }
+        unsafe { fill_rect(0, 0, FW as i32, FH as i32, palette().bg_bot); }
         set_result(b"CLEAR: framebuffer repainted");
     } else if cmd == b"thanks" {
         // 启动时 dracokn_init 已打印过 thanks，THANKS_PRINTED 会拦住这次调用。
@@ -380,8 +468,8 @@ unsafe fn run_cmd(cmd: &[u8]) {
         crate::dracokn_thanks_force();
         set_result(b"THANKS: AAROS credits printed");
     } else if cmd == b"help" {
-        uart_puts(b"[HELP] version/nic/calc/time/kbd/mem/clear/thanks/halt\r\n");
-        set_result(b"HELP: 9 kernel commands available");
+        uart_puts(b"[HELP] version/nic/calc/time/kbd/mem/cpu/hwinfo/theme/clear/thanks/halt\r\n");
+        set_result(b"HELP: 12 kernel commands available");
     } else if cmd == b"halt" {
         uart_puts(b"[HALT] CPU entering cli;hlt\r\n");
         set_result(b"HALT: core halted");
@@ -393,15 +481,55 @@ unsafe fn run_cmd(cmd: &[u8]) {
     }
 }
 
-// ---------------- 渲染: 桌面 (KIOSK 风格, 内核内) ----------------
-const C_BG: u32 = 0x050A12;
-const C_BAR: u32 = 0x0A1726;
-const C_CYAN: u32 = 0x54E3FF;
-const C_INK: u32 = 0xC8E8F4;
-const C_HL: u32 = 0x39D3A0;
-const C_AMBER: u32 = 0xFFC861;
-const C_DIM: u32 = 0x5D8199;
+// ---------------- 主题系统 ----------------
+// 0=深海极光(默认) 1=樱粉(sakura) 2=纯白(pure white)
+static mut THEME: u32 = 0;
 
+#[derive(Clone, Copy)]
+struct Palette {
+    bg_top: u32, bg_bot: u32,
+    bar_top: u32, bar_bot: u32,
+    accent: u32,   // 主强调色 (logo/高亮/时钟)
+    ink: u32,      // 主文字
+    dim: u32,      // 次要文字
+    hl: u32,       // 高亮/成功
+    amber: u32,    // 警告
+    card: u32,     // 卡片底色
+    card_line: u32,// 卡片边框
+    win: u32,      // 窗口底色
+    win_line: u32, // 窗口边框
+    pill: u32,     // pill 底色
+    pill_line: u32,// pill 边框
+    pill_ink: u32, // pill 文字
+    star: u32,     // 星点色基
+}
+const P_OCEAN: Palette = Palette {
+    bg_top:0x061018, bg_bot:0x02050A, bar_top:0x0E1F31, bar_bot:0x081523,
+    accent:0x54E3FF, ink:0xC8E8F4, dim:0x5D8199, hl:0x39D3A0, amber:0xFFC861,
+    card:0x081322, card_line:0x1A3246, win:0x0A1420, win_line:0x1D3D55,
+    pill:0x0A2232, pill_line:0x1E4763, pill_ink:0x9FDCFF, star:0x3C3C50,
+};
+const P_SAKURA: Palette = Palette {
+    bg_top:0x2A1220, bg_bot:0x160810, bar_top:0x3C1B2C, bar_bot:0x28121E,
+    accent:0xFF9EC4, ink:0xFFE3EE, dim:0xC98BA6, hl:0xFF6FA5, amber:0xFFC06B,
+    card:0x2C1522, card_line:0x5C3046, win:0x281521, win_line:0x6E3C56,
+    pill:0x3A1B2B, pill_line:0x7C4460, pill_ink:0xFFC2DA, star:0x5A3040,
+};
+const P_WHITE: Palette = Palette {
+    bg_top:0xF2F5F8, bg_bot:0xDCE3EA, bar_top:0xFFFFFF, bar_bot:0xEEF2F6,
+    accent:0x1F6FEB, ink:0x1A2733, dim:0x6B7A8A, hl:0x16855C, amber:0xC8801A,
+    card:0xFFFFFF, card_line:0xC6D2DD, win:0xFFFFFF, win_line:0xB9C7D4,
+    pill:0xEAF1FA, pill_line:0xA9C6E8, pill_ink:0x1F6FEB, star:0xB8C4D0,
+};
+
+unsafe fn palette() -> Palette {
+    match THEME { 1 => P_SAKURA, 2 => P_WHITE, _ => P_OCEAN }
+}
+unsafe fn theme_name() -> &'static [u8] {
+    match THEME { 1 => b"sakura", 2 => b"white", _ => b"ocean" }
+}
+
+// ---------------- 渲染: 桌面 (KIOSK 风格, 内核内) ----------------
 static mut SEED: u32 = 1;
 
 fn rnd() -> u32 {
@@ -512,12 +640,13 @@ unsafe fn rtc_hhmm() -> [u8; 5] {
     out
 }
 
-/// 画一张卡片 (圆角 + 边框 + 左上绿点 + 标题)
+/// 画一张卡片 (圆角 + 边框 + 左上高亮点 + 标题)
 unsafe fn card(x: i32, y: i32, w: i32, h: i32, title: &[u8]) -> i32 {
-    round_rect(x, y, w, h, 10, 0x081322);
-    round_frame(x, y, w, h, 10, 0x1A3246, 0x081322);
-    dot(x + 18, y + 22, 4, C_HL);
-    draw_text(title, x + 30, y + 12, C_DIM, 1);
+    let p = palette();
+    round_rect(x, y, w, h, 10, p.card);
+    round_frame(x, y, w, h, 10, p.card_line, p.card);
+    dot(x + 18, y + 22, 4, p.hl);
+    draw_text(title, x + 30, y + 12, p.dim, 1);
     y + 40
 }
 
@@ -526,49 +655,56 @@ unsafe fn draw_panel() {
     if FB == 0 { return; }
     let w = FW as i32; let h = FH as i32;
     let cw = font::CJK_GW; // 16
+    let p = palette();
 
     // ---- 0. 背景 ----
-    vgrad(0, 0, w, h, 0x061018, 0x02050A);
+    vgrad(0, 0, w, h, p.bg_top, p.bg_bot);
     draw_stars();
     draw_draco();
 
     // ---- 1. 顶部面板 ----
     let bar = 48;
-    vgrad(0, 0, w, bar, 0x0E1F31, 0x081523);
-    fill_rect(0, bar, w, 1, 0x1D3D55);
-    dot(28, 24, 3, 0x54E3FF); dot(24, 31, 2, 0x7FF3FF);
-    dot(33, 32, 2, 0x54E3FF); dot(29, 38, 2, 0x3FB4D8);
+    vgrad(0, 0, w, bar, p.bar_top, p.bar_bot);
+    fill_rect(0, bar, w, 1, p.win_line);
+    dot(28, 24, 3, p.accent); dot(24, 31, 2, p.accent);
+    dot(33, 32, 2, p.accent); dot(29, 38, 2, p.accent);
 
-    let mut tx = draw_text(b"AAROS", 48, 16, 0x7FF3FF, 1);
-    draw_text("DracoKN 内核 v0.1".as_bytes(), tx + 14, 16, C_DIM, 1);
+    let mut tx = draw_text(b"AAROS", 48, 16, p.accent, 1);
+    draw_text("DracoKN 内核 v0.1".as_bytes(), tx + 14, 16, p.dim, 1);
 
     // 菜单: 终端(active) / 内核 / 包 / 星座
     let mut mx = 320;
-    round_rect(mx - 8, 8, 2 * cw + 16, 32, 8, 0x54E3FF);
-    draw_text("终端".as_bytes(), mx, 16, 0x04121C, 1);
+    round_rect(mx - 8, 8, 2 * cw + 16, 32, 8, p.accent);
+    draw_text("终端".as_bytes(), mx, 16, p.bg_bot, 1);
     mx += 2 * cw + 16;
-    draw_text("内核".as_bytes(), mx + 8, 16, C_DIM, 1);
+    draw_text("内核".as_bytes(), mx + 8, 16, p.dim, 1);
     mx += 2 * cw + 8;
-    draw_text("包".as_bytes(), mx + 8, 16, C_DIM, 1);
+    draw_text("包".as_bytes(), mx + 8, 16, p.dim, 1);
     mx += cw + 8;
-    draw_text("星座".as_bytes(), mx + 8, 16, C_DIM, 1);
+    draw_text("星座".as_bytes(), mx + 8, 16, p.dim, 1);
 
-    // 右侧: 架构 pill + 身份 pill + 时钟
+    // 右侧: 主题 pill + 架构 pill + 身份 pill + 时钟
     if w >= 1000 {
         let mut rx = w - 16;
         let clk = rtc_hhmm();
-        draw_text(&clk, rx - text_w(&clk), 16, 0x54E3FF, 1);
+        draw_text(&clk, rx - text_w(&clk), 16, p.accent, 1);
         rx -= text_w(&clk) + 12;
         let pw = text_w(b"user") + 16;
-        round_rect(rx - pw, 8, pw, 32, 16, 0x1A1628);
-        round_frame(rx - pw, 8, pw, 32, 16, 0x6C4BB0, 0x1A1628);
-        draw_text(b"user", rx - pw + 8, 16, 0xB597FC, 1);
+        round_rect(rx - pw, 8, pw, 32, 16, p.pill);
+        round_frame(rx - pw, 8, pw, 32, 16, p.pill_line, p.pill);
+        draw_text(b"user", rx - pw + 8, 16, p.pill_ink, 1);
         rx -= pw + 10;
         let arch = b"i386 / x86_64 UEFI";
         let aw = text_w(arch) + 16;
-        round_rect(rx - aw, 8, aw, 32, 16, 0x0A2232);
-        round_frame(rx - aw, 8, aw, 32, 16, 0x1E4763, 0x0A2232);
-        draw_text(arch, rx - aw + 8, 16, 0x9FDCFF, 1);
+        round_rect(rx - aw, 8, aw, 32, 16, p.pill);
+        round_frame(rx - aw, 8, aw, 32, 16, p.pill_line, p.pill);
+        draw_text(arch, rx - aw + 8, 16, p.pill_ink, 1);
+        rx -= aw + 10;
+        let tn = theme_name();
+        let tw = text_w(tn) + 16;
+        round_rect(rx - tw, 8, tw, 32, 16, p.pill);
+        round_frame(rx - tw, 8, tw, 32, 16, p.accent, p.pill);
+        draw_text(tn, rx - tw + 8, 16, p.accent, 1);
     }
 
     // ---- 2. 主窗口 (控件列表) ----
@@ -578,24 +714,24 @@ unsafe fn draw_panel() {
     let mh = h - my0 - 44;
     let mr = 12;
 
-    glow_rect(mx0, my0, mw, mh, mr, 0x54E3FF, 3);
-    round_rect(mx0, my0, mw, mh, mr, 0x0A1420);
-    round_frame(mx0, my0, mw, mh, mr, 0x1D3D55, 0x0A1420);
+    glow_rect(mx0, my0, mw, mh, mr, p.accent, 3);
+    round_rect(mx0, my0, mw, mh, mr, p.win);
+    round_frame(mx0, my0, mw, mh, mr, p.win_line, p.win);
 
     // 标题栏
     let th = 40;
-    vgrad(mx0 + 1, my0 + 1, mw - 2, th - 1, 0x122437, 0x0A1725);
-    fill_rect(mx0 + 1, my0 + th, mw - 2, 1, 0x1D3D55);
+    vgrad(mx0 + 1, my0 + 1, mw - 2, th - 1, p.bar_top, p.bar_bot);
+    fill_rect(mx0 + 1, my0 + th, mw - 2, 1, p.win_line);
     dot(mx0 + 24, my0 + 20, 6, 0xFF5F7A);
-    dot(mx0 + 46, my0 + 20, 6, 0xFFC861);
-    dot(mx0 + 68, my0 + 20, 6, 0x39D3A0);
-    draw_text("draco-star — user@AAROS: /".as_bytes(), mx0 + 94, my0 + 12, 0xBFE6F5, 1);
+    dot(mx0 + 46, my0 + 20, 6, p.amber);
+    dot(mx0 + 68, my0 + 20, 6, p.hl);
+    draw_text("draco-star — user@AAROS: /".as_bytes(), mx0 + 94, my0 + 12, p.ink, 1);
 
     let bg = "Ada × 汇编 × Rust".as_bytes();
     let bgw = text_w(bg) + 20;
-    round_rect(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, 0x1A1628);
-    round_frame(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, 0x6C4BB0, 0x1A1628);
-    draw_text(bg, mx0 + mw - bgw, my0 + 12, 0xC6A8FF, 1);
+    round_rect(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, p.pill);
+    round_frame(mx0 + mw - bgw - 10, my0 + 7, bgw, 26, 13, p.pill_line, p.pill);
+    draw_text(bg, mx0 + mw - bgw, my0 + 12, p.pill_ink, 1);
 
     // 正文: HTML 解析出的控件 (data-label + data-cmd)
     let mut ty = my0 + th + 14;
@@ -604,17 +740,17 @@ unsafe fn draw_panel() {
     let tmax = my0 + mh - 34;
     let n = NCTRL;
     if n == 0 {
-        draw_text("AAROS 桌面（没找到 aaros-control.html 控件）".as_bytes(), tx0, ty, C_AMBER, 1);
+        draw_text("AAROS 桌面（没找到 aaros-control.html 控件）".as_bytes(), tx0, ty, p.amber, 1);
         ty += row;
-        draw_text("Ada × 汇编 × Rust  ·  DracoKN 内核".as_bytes(), tx0, ty, 0xA97BFF, 1);
+        draw_text("Ada × 汇编 × Rust  ·  DracoKN 内核".as_bytes(), tx0, ty, p.accent, 1);
     } else {
         for i in 0..n {
             if ty >= tmax { break; }
             let c = &CTRLS[i];
             let sel = i == SELECTED;
-            let col = if sel { C_HL } else { C_INK };
+            let col = if sel { p.hl } else { p.ink };
             if sel {
-                round_rect(mx0 + 10, ty - 3, mw - 20, row - 2, 6, 0x0E2233);
+                round_rect(mx0 + 10, ty - 3, mw - 20, row - 2, 6, p.pill);
             }
             // 编号
             let digit = if i < 9 { b'1' + i as u8 } else { b'0' };
@@ -625,16 +761,16 @@ unsafe fn draw_panel() {
             draw_text(lab, tx0 + 2 * 8 + 6, ty, col, 1);
             // cmd 小字尾注
             let cl = &c.cmd[..c.cmd_len];
-            draw_text(cl, tx0 + 2 * 8 + 6 + text_w(lab) + 16, ty, C_DIM, 1);
+            draw_text(cl, tx0 + 2 * 8 + 6 + text_w(lab) + 16, ty, p.dim, 1);
             ty += row;
         }
     }
 
     // 窗口底栏
     let fy = my0 + mh - 30;
-    fill_rect(mx0 + 1, fy, mw - 2, 1, 0x1D3D55);
-    draw_text("就绪".as_bytes(), mx0 + 16, fy + 7, C_HL, 1);
-    draw_text("W/S 选择 · 数字直达 · ENTER 执行".as_bytes(), mx0 + 16 + 2 * cw + 10, fy + 7, C_DIM, 1);
+    fill_rect(mx0 + 1, fy, mw - 2, 1, p.win_line);
+    draw_text("就绪".as_bytes(), mx0 + 16, fy + 7, p.hl, 1);
+    draw_text("W/S 选择 · 数字直达 · ENTER 执行 · T 切主题".as_bytes(), mx0 + 16 + 2 * cw + 10, fy + 7, p.dim, 1);
 
     // ---- 3. 右侧栏 ----
     let sxr = mx0 + mw + 16;
@@ -653,60 +789,128 @@ unsafe fn draw_panel() {
             ("包管理".as_bytes(), b"Draco Star"),
         ];
         for i in 0..4 {
-            draw_text(kv[i].0, sxr + pad, syy + 42 + i as i32 * 26, C_DIM, 1);
-            draw_text(kv[i].1, sxr + pad + 3 * cw + 8, syy + 42 + i as i32 * 26, C_INK, 1);
+            draw_text(kv[i].0, sxr + pad, syy + 42 + i as i32 * 26, p.dim, 1);
+            draw_text(kv[i].1, sxr + pad + 3 * cw + 8, syy + 42 + i as i32 * 26, p.ink, 1);
         }
         syy += ch1 + 10;
 
         // 卡片 2: 快捷 (对应 HTML 的控件命令)
         let ch2 = 132;
         card(sxr, syy, sw, ch2, "快捷".as_bytes());
-        let qb: [&[u8]; 6] = [b"version", b"nic", b"calc", b"time", b"mem", b"help"];
+        let qb: [&[u8]; 8] = [b"version", b"nic", b"hwinfo", b"cpu", b"theme", b"time", b"mem", b"help"];
         let mut bx = sxr + pad; let mut by = syy + 40;
-        for i in 0..6 {
+        for i in 0..8 {
             let bw = text_w(qb[i]) + 14;
             if bx + bw > sxr + sw - 10 { bx = sxr + pad; by += 30; }
-            round_rect(bx, by, bw, 24, 7, 0x0E2233);
-            round_frame(bx, by, bw, 24, 7, 0x1E4763, 0x0E2233);
-            draw_text(qb[i], bx + 7, by + 2, 0x9FDCFF, 1);
+            round_rect(bx, by, bw, 24, 7, p.pill);
+            round_frame(bx, by, bw, 24, 7, p.pill_line, p.pill);
+            draw_text(qb[i], bx + 7, by + 2, p.pill_ink, 1);
             bx += bw + 6;
         }
         syy += ch2 + 10;
 
-        // 卡片 3: 状态 (CPU/MEM/UART 条)
+        // 卡片 3: 硬件信息 (真实读取 CPU/内存/网卡/时钟)
         let ch3 = h - 44 - syy;
         if ch3 > 80 {
-            card(sxr, syy, sw, ch3, "状态".as_bytes());
-            let nm: [&[u8]; 3] = [b"CPU", b"MEM", b"UART"];
-            let pct: [i32; 3] = [18, 34, 6];
-            for i in 0..3 {
-                let yy = syy + 46 + i as i32 * 24;
-                draw_text(nm[i], sxr + pad, yy, C_DIM, 1);
-                let bx2 = sxr + pad + text_w(nm[i]) + 8;
-                let bw2 = sxr + sw - 12 - bx2;
-                round_rect(bx2, yy + 5, bw2, 8, 4, 0x12283A);
-                let mut fillw = bw2 * pct[i] / 100;
-                if fillw < 4 { fillw = 4; }
-                round_rect(bx2, yy + 5, fillw, 8, 4, C_HL);
-            }
-            draw_text(b"Draco Star 2.0.0", sxr + pad, syy + ch3 - 22, 0x2E5468, 1);
+            card(sxr, syy, sw, ch3, "硬件信息".as_bytes());
+            use crate::drivers::hw;
+            let cpu = hw::cpu_info();
+            let mem = hw::mem_info();
+            let mut nr = 0usize;
+            while nr < 12 && cpu.vendor[nr] != 0 { nr += 1; }
+            let mut linebuf = [0u8; 48];
+
+            // CPU 厂商
+            draw_text("处理器".as_bytes(), sxr + pad, syy + 44, p.dim, 1);
+            draw_text(&cpu.vendor[..nr], sxr + pad + 4 * cw + 6, syy + 44, p.ink, 1);
+            // 型号 家族/型号
+            let fl = hw::utoa(cpu.family, &mut linebuf);
+            let ml = hw::utoa(cpu.model, &mut linebuf[fl..]);
+            linebuf[fl] = b'.'; let fl2 = fl + 1;
+            let ml2 = hw::utoa(cpu.model, &mut linebuf[fl2..]);
+            let _ = ml;
+            draw_text("型号".as_bytes(), sxr + pad, syy + 66, p.dim, 1);
+            draw_text(&linebuf[..fl2 + ml2], sxr + pad + 4 * cw + 6, syy + 66, p.ink, 1);
+            // 核心数
+            let cl = hw::utoa(cpu.logical_cpus, &mut linebuf);
+            draw_text("核心".as_bytes(), sxr + pad, syy + 88, p.dim, 1);
+            draw_text(&linebuf[..cl], sxr + pad + 4 * cw + 6, syy + 88, p.ink, 1);
+            // 内存
+            let mkl = hw::utoa(mem.total_kb / 1024, &mut linebuf);
+            draw_text("内存".as_bytes(), sxr + pad, syy + 110, p.dim, 1);
+            draw_text(&linebuf[..mkl], sxr + pad + 4 * cw + 6, syy + 110, p.ink, 1);
+            draw_text(b"MB", sxr + pad + 4 * cw + 6 + mkl as i32 * 8 + 4, syy + 110, p.dim, 1);
+            // 显卡/分辨率
+            draw_text("显卡".as_bytes(), sxr + pad, syy + 132, p.dim, 1);
+            draw_text(b"GOP FB", sxr + pad + 4 * cw + 6, syy + 132, p.ink, 1);
+            // 时钟
+            let clk = rtc_hhmm();
+            draw_text("时钟".as_bytes(), sxr + pad, syy + 154, p.dim, 1);
+            draw_text(&clk, sxr + pad + 4 * cw + 6, syy + 154, p.ink, 1);
+            draw_text("按 3 看完整报告".as_bytes(), sxr + pad, syy + ch3 - 22, p.dim, 1);
         }
     }
 
     // ---- 4. 底部 Dock / 状态栏 ----
     let dy = h - 40;
-    vgrad(0, dy, w, 40, 0x0A1726, 0x050D18);
-    fill_rect(0, dy, w, 1, 0x1D3D55);
-    dot(26, dy + 20, 6, 0x54E3FF);
-    dot(62, dy + 20, 5, 0x3A6C86);
-    dot(96, dy + 20, 5, 0x3A6C86);
-    dot(130, dy + 20, 5, 0x3A6C86);
+    vgrad(0, dy, w, 40, p.bar_top, p.bg_bot);
+    fill_rect(0, dy, w, 1, p.win_line);
+    dot(26, dy + 20, 6, p.accent);
+    dot(62, dy + 20, 5, p.dim);
+    dot(96, dy + 20, 5, p.dim);
+    dot(130, dy + 20, 5, p.dim);
 
     let ver = "AAROS · DracoKN v0.1 · Draco Star 2.0.0".as_bytes();
-    draw_text(ver, w - 16 - text_w(ver), dy + 12, C_DIM, 1);
+    draw_text(ver, w - 16 - text_w(ver), dy + 12, p.dim, 1);
     // 状态: 最近一条命令结果 (替代 就绪)
     let st: &[u8] = &RESULT[..RESULT_LEN];
-    draw_text(st, 160, dy + 12, C_HL, 1);
+    draw_text(st, 160, dy + 12, p.hl, 1);
+
+    draw_cursor();
+}
+
+/// 经典鼠标箭头 (黑描边 + 白填充, 任意主题下都清晰)
+unsafe fn draw_cursor() {
+    if crate::drivers::mouse::draco_mouse_ready() == 0 { return; }
+    let cx = crate::drivers::mouse::draco_mouse_x();
+    let cy = crate::drivers::mouse::draco_mouse_y();
+    const CUR: [&[u8]; 17] = [
+        b"1...........",
+        b"11..........",
+        b"121.........",
+        b"1221........",
+        b"12221.......",
+        b"122221......",
+        b"1222221.....",
+        b"12222221....",
+        b"122222221...",
+        b"1222222221..",
+        b"1222211.....",
+        b"1221.21.....",
+        b"121..21.....",
+        b"11...21.....",
+        b"1.....21....",
+        b"......21....",
+        b".......1....",
+    ];
+    for (j, row) in CUR.iter().enumerate() {
+        for (i, &ch) in row.iter().enumerate() {
+            let col = match ch { b'1' => 0x000000, b'2' => 0xFFFFFF, _ => continue };
+            put_px(cx + i as i32, cy + j as i32, col);
+        }
+    }
+}
+
+/// 鼠标点击命中检测: 落在控件列表某行上返回索引, 否则 None。
+/// 坐标与 draw_panel 正文一致: mx0=24, my0=bar+16=64, th=40, ty=my0+th+14=118, row=24。
+unsafe fn mouse_hit() -> Option<usize> {
+    let mx = crate::drivers::mouse::draco_mouse_x();
+    let my = crate::drivers::mouse::draco_mouse_y();
+    let mx0 = 24i32; let my0 = 48 + 16; let th = 40; let row = 24;
+    let ty0 = my0 + th + 14;
+    if mx < mx0 + 8 || my < ty0 - 4 { return None; }
+    let idx = ((my - (ty0 - 4)) / row) as usize;
+    if idx < NCTRL { Some(idx) } else { None }
 }
 
 // ---------------- 入口 ----------------
@@ -733,6 +937,12 @@ pub extern "C" fn htmlctl_main(bi_ptr: *const BootInfo) -> ! {
         let mut flush: u32 = 0;
         while inb(0x3F8 + 5) & 1 != 0 && flush < 256 { let _ = inb(0x3F8); flush += 1; }
         crate::drivers::kbd::draco_kbd_init();
+        uart_puts(b"[KBD] scanset="); uart_put_u32(crate::drivers::kbd::draco_kbd_scanset());
+        uart_puts(b"\r\n");
+        // 初始化 PS/2 鼠标 (中断关闭, 纯轮询), 光标置于屏幕中央
+        let mr = crate::drivers::mouse::draco_mouse_init();
+        crate::drivers::mouse::draco_mouse_set_pos((FW / 2) as i32, (FH / 2) as i32);
+        uart_puts(b"[MOUSE] init="); uart_put_u32(mr); uart_puts(b"\r\n");
 
         // 解析 HTML 控件
         let n = if bi.html_base != 0 && bi.html_size > 0 {
@@ -780,7 +990,25 @@ pub extern "C" fn htmlctl_main(bi_ptr: *const BootInfo) -> ! {
                             draw_panel();
                         }
                     }
+                    b't' | b'T' => {
+                        run_cmd(b"theme");
+                        draw_panel();
+                    }
                     _ => {}
+                }
+            }
+
+            // 鼠标: 移动则重绘光标, 左键点击命中控件则选中并执行
+            if crate::drivers::mouse::draco_mouse_poll() != 0 {
+                draw_panel();
+            }
+            if crate::drivers::mouse::draco_mouse_click() != 0 {
+                if let Some(idx) = mouse_hit() {
+                    SELECTED = idx;
+                    let c = CTRLS[idx];
+                    let len = c.cmd_len;
+                    run_cmd(&c.cmd[..len]);
+                    draw_panel();
                 }
             }
             core::arch::asm!("pause");

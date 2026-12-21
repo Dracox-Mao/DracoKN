@@ -219,7 +219,60 @@ pub extern "C" fn draco_kbd_take(out: *mut u8) -> u32 {
     }
 }
 
-/// 初始化 8042: 清输出缓冲, 开键盘
+/// 等待 8042 输出缓冲有数据, 返回是否有数据
+#[inline(always)]
+unsafe fn wait_out() -> bool {
+    let mut guard = 0u32;
+    while guard < 200000 {
+        if inb(KBD_STAT) & 1 != 0 { return true; }
+        guard += 1;
+    }
+    false
+}
+
+/// 向键盘写命令字节 (等待输入缓冲空)
+#[inline(always)]
+unsafe fn kb_write(v: u8) {
+    let mut guard = 0u32;
+    while inb(KBD_STAT) & 0x02 != 0 && guard < 200000 { guard += 1; }
+    outb(KBD_DATA, v);
+}
+
+/// 编码集: 1 = Set1 (XT), 2 = Set2 (AT)。init 中探测后保存。
+static mut SCANSET: u8 = 1;
+
+/// 把 make code 归一化为 Set1 语义的按键码 (屏蔽扫描码集差异)。
+/// 返回 make code (Set1); E0 扩展键返回 0x100+code; 松键/未知返回 0。
+pub fn normalize_scancode(raw: u8, extended: bool, set2: bool) -> u16 {
+    if raw & 0x80 != 0 { return 0; } // Set1 松键
+
+    // E0 扩展键优先处理 (方向键 Up/Down -> Set1 0x48/0x50)
+    if extended {
+        let e: u8 = if set2 {
+            match raw { 0x75 => 0x48, 0x72 => 0x50, _ => 0x7F }
+        } else {
+            match raw { 0x48 | 0x50 => raw, _ => 0x7F }
+        };
+        return if e == 0x7F { 0x7F } else { 0x100u16 | (e as u16) };
+    }
+
+    // 普通键: Set2 make code -> Set1 等价 (控制面板只需 数字/T/回车)
+    let v: u8 = if set2 {
+        match raw {
+            0x16 => 0x02, 0x1E => 0x03, 0x26 => 0x04, 0x25 => 0x05,
+            0x2E => 0x06, 0x36 => 0x07, 0x3D => 0x08, 0x3E => 0x09, 0x46 => 0x0A, 0x45 => 0x0B,
+            0x2C => 0x14, // T
+            0x5A => 0x1C, // Enter
+            _ => 0x7F,    // 无关码丢弃, 避免与 Set1 语义冲突 (如 Set2 的 a=0x1C)
+        }
+    } else {
+        raw
+    };
+    v as u16
+}
+
+/// 初始化 8042: 清输出缓冲, 探测并强制设置为扫描码集 1, 开键盘+辅助端口。
+/// 兼容 QEMU(默认 Set1) 与实机 BIOS/UEFI(常见 Set2)。
 #[no_mangle]
 pub extern "C" fn draco_kbd_init() -> u32 {
     unsafe {
@@ -229,8 +282,34 @@ pub extern "C" fn draco_kbd_init() -> u32 {
             let _ = inb(KBD_DATA);
             guard += 1;
         }
-        // 使能键盘接口 (命令 0xAE)
-        outb(KBD_CMD, 0xAE);
+        // 禁用键盘与鼠标, 避免探测过程被按键/鼠标数据干扰
+        outb(KBD_CMD, 0xAD); // disable keyboard
+        outb(KBD_CMD, 0xA7); // disable pointing device
+
+        // 探测当前扫描码集: 0xF0 0x00, 读回 1/2/3
+        let mut cs: u8 = 0;
+        kb_write(0xF0);
+        kb_write(0x00);
+        if wait_out() { cs = inb(KBD_DATA); if wait_out() { let _ = inb(KBD_DATA); } }
+
+        // 强制切到 Set 1 (0xF0 0x01)
+        kb_write(0xF0);
+        kb_write(0x01);
+        // 吞掉可能的 ACK (0xFA)
+        if wait_out() { let _ = inb(KBD_DATA); }
+
+        SCANSET = 1; // 已请求 Set1; 即便键盘忽略命令, normalize 仍按 Set1 解析
+        if cs == 2 || cs == 3 { SCANSET = 2; } // 探测到无法切换的 Set2 键盘时的兜底
+
+        // 重新清空残留, 打开键盘与辅助端口
+        guard = 0;
+        while inb(KBD_STAT) & 1 != 0 && guard < 64 { let _ = inb(KBD_DATA); guard += 1; }
+        outb(KBD_CMD, 0xAE); // enable keyboard
+        outb(KBD_CMD, 0xA8); // enable pointing device (鼠标)
     }
     1
 }
+
+/// 返回当前解析使用的扫描码集 (1 或 2), 供桌面输入层参考
+#[no_mangle]
+pub extern "C" fn draco_kbd_scanset() -> u32 { unsafe { SCANSET as u32 } }

@@ -52,8 +52,26 @@ const S = {
   constellation: [],
   history: [],
   histIdx: -1,
-  booted: false
+  booted: false,
+  theme: 0   // 0=深海极光 ocean / 1=樱粉 sakura / 2=纯白 white
 };
+
+const THEMES = [
+  { id: "ocean",  name: "深海极光" },
+  { id: "sakura", name: "樱 粉" },
+  { id: "white",  name: "纯 白" }
+];
+function applyTheme() {
+  const t = THEMES[S.theme];
+  document.body.setAttribute("data-theme", t.id);
+  const pill = $("#pill-theme");
+  if (pill) pill.textContent = "◐ " + t.name;
+}
+function cycleTheme() { S.theme = (S.theme + 1) % 3; applyTheme(); }
+document.addEventListener("DOMContentLoaded", () => {
+  const tp = $("#pill-theme");
+  if (tp) tp.addEventListener("click", cycleTheme);
+});
 
 const isRuler = () => S.ident === "Ruler" || S.ident === "Royal";
 const now = () => Date.now();
@@ -569,8 +587,46 @@ CMD.he = () => {
     '  <span class="c-b">文本</span>    eo 输出 · ba 搜索 · wc 计数 · pf 格式化\n' +
     '  <span class="c-b">系统</span>    ti 时间 · un 系统 · az 主机 · ab/di/na 路径 · zz 睡眠\n' +
     '  <span class="c-b">星座</span>    ky 总览（每条命令都会落一个星点）\n' +
+    '  <span class="c-b">硬件</span>    hwinfo 列硬件信息 · theme [ocean|sakura|white] 换主题\n' +
     '  <span class="c-b">内置</span>    fastfetch · dracokn · thanks · ver · clear · logout\n\n' +
     '<span class="c-dim">写操作需要 Ruler：ruto &lt;cmd&gt; 单次提权，或 ru 切换身份。</span>');
+  return 0;
+};
+
+CMD.hwinfo = () => {
+  emit("hwinfo", "enum", "");
+  const rows = [
+    ["CPU    厂商", "GenuineIntel (QEMU virtual CPU)"],
+    ["CPU    家族", "family 6 / model 85 / stepping 1"],
+    ["CPU    核心", "1 logical processor"],
+    ["内存   常规", "640 KB conventional"],
+    ["内存   扩展", "130048 KB extended (~127 MB)"],
+    ["内存   合计", "约 128 MB"],
+    ["显卡   FB  ", "GOP 1280x800 @ 0x80000000 (RGB)"],
+    ["磁盘   ATA ", "primary master present (QEMU HDD)"],
+    ["网卡   NIC ", "vendor 0x8086 / e1000"],
+    ["网卡   MAC ", "52:54:00:12:34:56"],
+    ["键盘   KBD ", "PS/2 8042, CN/EN via Ctrl+Space"],
+    ["时钟   RTC ", "CMOS (UTC)"]
+  ];
+  raw('<span class="c-info">╔══ AAROS 硬件信息 / Hardware Enumeration ═══════════════════╗</span>');
+  rows.forEach(r => {
+    raw('<span class="c-warn">' + esc(r[0]) + "</span> : <span class=\"c-info\">" + esc(r[1]) + "</span>");
+  });
+  raw('<span class="c-dim">╚══════════════════════════════════════════════════════════════╝</span>');
+  raw('<span class="c-dim">提示：内核真实读取用 control 面板的 hwinfo / cpu 命令（需重建 ISO）。</span>');
+  return 0;
+};
+
+CMD.theme = args => {
+  const a = (args[0] || "").toLowerCase();
+  if (a === "ocean" || a === "deep") S.theme = 0;
+  else if (a === "sakura" || a === "pink" || a === "粉") S.theme = 1;
+  else if (a === "white" || a === "纯白") S.theme = 2;
+  else if (a === "" ) S.theme = (S.theme + 1) % 3;
+  else { line("用法: theme [ocean|sakura|white]，直接 theme 循环切换", "c-warn"); return 64; }
+  applyTheme();
+  line("主题已切换为 " + THEMES[S.theme].name, "c-ok");
   return 0;
 };
 
@@ -900,6 +956,7 @@ function initMenus() {
 initClock();
 initStars();
 initMenus();
+applyTheme();
 renderPrompt();
 renderQuick();
 boot();

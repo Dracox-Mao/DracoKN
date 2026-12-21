@@ -5,3 +5,5 @@
 
 pub mod nic;
 pub mod kbd;
+pub mod hw;
+pub mod mouse;

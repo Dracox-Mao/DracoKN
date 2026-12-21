@@ -5,6 +5,60 @@
 
 ---
 
+## 2026-12-21 · v1.4.3 — 实机键盘扫描码集修复 + PS/2 鼠标驱动 + 硬件信息 + 三主题 ✅
+
+### 输入
+- 上传 `shared-832b3c7c.gz`（`dracokn-v143-pkg/`）：`kernel/drivers/{kbd.rs,mouse.rs,hw.rs,mod.rs}`、
+  `kernel/htmlctl.rs`、`web/{index.html,style.css,app.js,aaros-terminal.html}`、`build/librust.a`、
+  `README.md`（包内说明）。
+- 之前一版上传 `shared-0950b819.gz` 与 v1.4.2 的 web 完全相同（无新改动），已忽略。
+
+### 改了什么
+- **kbd.rs**：`draco_kbd_init()` 探测扫描码集(`0xF0 0x00`) → 强制 Set 1(`0xF0 0x01`)；切不动则
+  `SCANSET=2` 走 `normalize_scancode()`（Set2→Set1：数字 1..9、T、Enter、E0 方向键）。
+  新增导出 `draco_kbd_scanset()` / `normalize_scancode()`。
+- **mouse.rs（新）**：8042 辅助端口初始化（`0xA8` 使能 → `0xFF` 复位 → `0xF4` 开上报）；轮询 3 字节包
+  （flags/dx/dy，X/Y 溢出丢弃）；导出 `draco_mouse_init/poll/x/y/click/set_pos/ready`。
+- **hw.rs（新）**：CPUID（vendor/family/model/stepping/logical cpus）、CMOS 常规+扩展内存、
+  ATA 通道存活、GOP framebuffer（由 htmlctl 传入）、NIC/MAC、RTC。
+  ⚠️ 修了 `cpuid()` 的 inline asm：x86-64 下 LLVM 保留 rbx、`out("ebx")` 编译报错
+  → 改为 `push/pop rbx` + `mov {b:e}, ebx`（`#[cfg(target_arch="x86_64")]` / `x86` 两分支）。
+- **htmlctl.rs**：
+  - `poll_input()` 支持 E0 / F0 前缀；按 `draco_kbd_scanset()` 选解码；**新增 `0x64 bit5` 判断——
+    鼠标数据直接 return None**，避免鼠标包被当扫描码（原实现两处都读 `0x64 & 1` 会串包）。
+  - 新命令 `cpu` / `cpuid` / `hwinfo` → `hwinfo_report()` 串口打印 `[HWINFO]`；`theme` → 三主题循环。
+  - 调色板 `Palette`（P_OCEAN / P_SAKURA / P_WHITE）+ `THEME` 状态；主循环 `b't'` 切主题。
+  - 鼠标接入：`draco_mouse_poll()` 变化即重绘、`draco_mouse_click()` 命中控件行即 `run_cmd`（`mouse_hit()`）。
+  - 主循环 `t` 分支 + `SELECTED` 高亮重绘。
+- **web/**：三主题（`body[data-theme="sakura"|"white"]` 变量表）、`◐` 主题胶囊 `pill-theme`、
+  `theme [ocean|sakura|white]` 命令、`hwinfo` 命令（前端枚举展示）。
+  `scripts/build_terminal.py` 重新合成 → `web/aaros-terminal.html` 347,506 B（与包内一致，可复现）。
+- `README.md`：中/英各加 v1.4.3 段；`PROGRESS.md`：本条目。
+
+### 构建（沙箱 NATIVE=2，Alpine aarch64）
+- 32 位：`NATIVE=2 sh scripts/build.sh` → `dist/dracokn.bin` 1,071,572 B（含 `draco_mouse_*` / `hw` 符号），
+  `dist/DracoKN.iso` 36,175,872 B
+  - ⚠️ 32 位构建需把 `build/librust.a`（包内自带的 32 位静态库）放回 `build/librust.a` 才链接得到新符号；
+    脚本第 2 步会**重新编译 Rust**（aarch64 rustc 的 i686 目标），实测也能编过并产出新符号。
+- 64 位：`NATIVE=2 sh x64/build64.sh` → `dist/dracokn64.bin` 1,278,856 B；
+  `sh x64/mkiso64.sh` → `dist/DracoKN64.iso` 36,288,512 B（ESP 含新 BOOTX64.EFI + dracokn64.bin + aaros-control.html）。
+- 串口 golden：`sh scripts/check-serial.sh tests/golden/serial-native.txt` → **OK 58 行**
+  （dracokn.bin md5 `ef4f5400…`）。
+- QEMU/OVMF（`edk2-x86_64-code.fd` + 4MB varstore，`-machine q35 -m 256 -cdrom DracoKN64.iso`）：
+  `[KBD] scanset=1` / `[MOUSE] init=1` / `parsed 10 data-cmd controls` / 串口注入 `t` → `[THEME] switch to sakura`；
+  注入数字键 → 对应命令执行（`9`→clear / `3`→nic / `6`→mem 等）；0 panic。
+  ⚠️ 坑：沙箱里 `-bios /tmp/ovmf.fd` 报 "could not load PC BIOS"（该文件是旧 dump），
+  改用 `-drive if=pflash,format=raw,readonly=on,file=/usr/share/qemu/edk2-x86_64-code.fd` + 4MB 零填 varstore 才行。
+- ⚠️ 32 位 ISO 在 OVMF 下停在 KIOSK 画面（`while(1) pause`，设计如此，不回落内核），
+  所以 32 位的内核验证走 `check-serial.sh`（-kernel 方式）+ 符号检查。
+
+### 遗留 / 下一步
+- 32 位 ISO 的 KIOSK 仍是 1.4.1 的 32 位 UI（未做三主题/鼠标的 32 位 KIOSK 适配，1.5.0 起弃 32 位）。
+- 实机键盘 Set2 路径只在 QEMU（Set1 默认）验证过 scanset=1；Set2 归一化靠代码审查 + `normalize_scancode` 单测人工对照。
+- 1.5.0 路线图（原生文件管理 / 本机 GUI 安装 / USB / OpenClaw / llama.cpp）未动。
+
+---
+
 ## 2026-12-20 (深夜·2) · v1.4.2 — 信号灯改「状态氛围灯」+ 1.5.0 正式放弃 32 位支持声明
 
 ### 输入/改动
