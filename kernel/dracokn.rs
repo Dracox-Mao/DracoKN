@@ -267,7 +267,7 @@ fn dracokn_thanks_body() {
     puts("         and pushed it one more step\n", YELLOW);
     puts("         in countless 'try again' nights.\n", YELLOW);
 
-    puts("[LICENSE] DracoKN / AAROS : MIT\n", GREEN);
+    puts("[LICENSE] DracoKN / AAROS : MITNC-1.0 (MIT + NO CLAUDE)\n", GREEN);
     puts("----------------------------------------------\n", WHITE);
     puts("Open source is good. If it works, it works.\n", WHITE);
     puts("github.com/Dracox-Mao/DracoKN\n", WHITE);

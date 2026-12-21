@@ -240,7 +240,15 @@ DracoKN is designed as a foundation for exploring **hybrid-assurance systems pro
 
 ## 📄 License
 
-MIT License
+**MIT + NO CLAUDE License (MITNC-1.0)** — MIT-style permissive terms for everyone
+**except Anthropic, PBC** (its affiliates, personnel, crawlers, training/evaluation
+pipelines, products and internal research models), with an express reservation of
+text-and-data-mining rights. SPDX: `LicenseRef-MITNC-1.0`. See [`LICENSE`](LICENSE)
+(upstream: <https://github.com/the-shop/mitnc>).
+
+Source-available, not OSI Open Source: the Open Source Definition forbids
+restrictions targeted at specific persons or organizations, so GitHub shows this
+as a custom license.
 
 ---
 
@@ -443,4 +451,9 @@ DracoKN 旨在探索**混合高可靠（Hybrid-Assurance）系统编程**的工�
 
 ## 📄 开源协议
 
-MIT License
+**MIT + NO CLAUDE License（MITNC-1.0）** —— MIT 式宽松条款，**对 Anthropic, PBC 除外**
+（含其关联方、人员、爬虫、训练/评测流水线、产品与内部研究模型），并明示保留文本与数据挖掘权利。
+SPDX：`LicenseRef-MITNC-1.0`。详见 [`LICENSE`](LICENSE)（上游：<https://github.com/the-shop/mitnc>）。
+
+属于 source-available，不是 OSI 开源协议：OSD 第 5 条禁止针对特定个人/组织的限制，
+GitHub 会把它显示为自定义协议。

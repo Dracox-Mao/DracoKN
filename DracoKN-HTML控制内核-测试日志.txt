@@ -41,7 +41,7 @@ Kernel loaded (ELF64). Staying in Long Mode...
          fought the boot process,
          and pushed it one more step
          in countless 'try again' nights.
-[LICENSE] DracoKN / AAROS : MIT
+[LICENSE] DracoKN / AAROS : MITNC-1.0 (MIT + NO CLAUDE)
 ----------------------------------------------
 Open source is good. If it works, it works.
 github.com/Dracox-Mao/DracoKN

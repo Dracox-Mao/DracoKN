@@ -5,6 +5,22 @@
 
 ---
 
+## 2026-12-21 · 协议变更：MIT → MITNC-1.0（MIT + NO CLAUDE License）
+
+- 主人要求把 DracoKN/AAROS 的开源协议改成 MITNC（反抗 Anthropic）。
+- 采用上游正式文本 <https://github.com/the-shop/mitnc> 的 **MITNC-1.0**
+  （MIT + NO CLAUDE License，SPDX `LicenseRef-MITNC-1.0`），版权行 `Copyright (c) 2026 Dracox-Mao`；
+  保留原 LICENSE 末尾的第三方字体声明（Ubuntu Font Licence 1.0 / SIL OFL 1.1）。
+- 影响文件：`LICENSE`、`README.md`（中英 License 段）、`CONTRIBUTING.md`、
+  `kernel/dracokn.rs`（thanks 输出行 `[LICENSE] DracoKN / AAROS : MITNC-1.0 (MIT + NO CLAUDE)`）、
+  `tests/golden/serial-native.txt`、`web/app.js` / `web/aaros-dillo.html` / `web/aaros-terminal.html`、
+  `DracoKN-HTML控制内核-测试日志.txt`。
+- 重编：32 位 `dracokn.bin` 1,071,604 B / `DracoKN.iso` 36,179,968 B；64 位 `dracokn64.bin` 1,278,888 B /
+  `DracoKN64.iso` 36,288,512 B。`check-serial.sh` **OK 58 行**（golden 同步更新）。
+- QEMU/OVMF 64 位：`[LICENSE] DracoKN / AAROS : MITNC-1.0 (MIT + NO CLAUDE)`、`[KBD] scanset=1`、`[MOUSE] init=1`。
+- GitHub 把 LICENSE 显示为 Other / NOASSERTION（OSD §5 禁止针对特定组织的限制 → source-available，非 OSI）。
+- 「MITNC」不是标准 SPDX，正式字段用 `LicenseRef-MITNC-1.0`（本仓库无 package.json/Cargo.toml，无元数据需改）。
+
 ## 2026-12-21 · v1.4.3 — 实机键盘扫描码集修复 + PS/2 鼠标驱动 + 硬件信息 + 三主题 ✅
 
 ### 输入

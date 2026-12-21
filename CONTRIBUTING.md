@@ -76,5 +76,5 @@ until fixed.
 
 ## Licensing
 
-By contributing you agree your work is released under the MIT license
-(see `LICENSE`).
+By contributing you agree your work is released under the MIT + NO CLAUDE
+License (MITNC-1.0, see `LICENSE`).
